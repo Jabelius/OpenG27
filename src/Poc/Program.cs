@@ -11,6 +11,87 @@ using HidSharp;
 const int VID = 0x046D;
 const int PID = 0xC29B;
 
+// --- Dev tool: list all G27 HID collections (path, input length, usage) ---
+if (args.Length > 0 && args[0] == "list")
+{
+    foreach (var d in DeviceList.Local.GetHidDevices(VID, PID))
+    {
+        int mi = Safe(() => d.GetMaxInputReportLength());
+        int mo = Safe(() => d.GetMaxOutputReportLength());
+        string usages = "?";
+        try
+        {
+            var rd = d.GetReportDescriptor();
+            var us = new List<string>();
+            foreach (var item in rd.DeviceItems)
+                foreach (var u in item.Usages.GetAllValues())
+                    us.Add("0x" + u.ToString("X4"));
+            usages = string.Join(",", us);
+        }
+        catch (Exception ex) { usages = "err:" + ex.Message; }
+        Console.WriteLine($"maxIn={mi,3} maxOut={mo,3} usages=[{usages}]");
+        Console.WriteLine($"    path={d.DevicePath}");
+    }
+    return;
+}
+
+// --- Dev tool: input-report capture (Task 7 fixtures) ---
+// `dotnet run --project src/Poc dump` : switches wheel to native mode, then
+// prints each CHANGED input report (elapsed ms + hex) for ~45s while you move
+// controls. Used to derive the G27 input byte layout.
+if (args.Length > 0 && args[0] == "dump")
+{
+    // Ensure native G27 mode first (input layout differs in compat/DFGT mode).
+    var od = DeviceList.Local.GetHidDevices(VID, PID)
+        .OrderByDescending(d => Safe(() => d.GetMaxOutputReportLength())).FirstOrDefault();
+    if (od is not null && od.TryOpen(out HidStream os))
+    {
+        int ol = od.GetMaxOutputReportLength();
+        var b = new byte[ol];
+        byte[] sw2 = { 0xF8, 0x09, 0x04, 0x01, 0x00, 0x00, 0x00 };
+        Array.Copy(sw2, 0, b, 1, Math.Min(sw2.Length, ol - 1));
+        os.Write(b);
+        os.Dispose();
+        Console.WriteLine("Sent native-mode switch; waiting for re-enumeration...");
+        Thread.Sleep(3000);
+    }
+
+    HidStream? istream = null; HidDevice? idev = null; int ilen = 0;
+    foreach (var d in DeviceList.Local.GetHidDevices(VID, PID)
+                 .OrderByDescending(d => Safe(() => d.GetMaxInputReportLength())))
+    {
+        if (d.TryOpen(out var st)) { idev = d; istream = st; ilen = Math.Max(1, d.GetMaxInputReportLength()); break; }
+    }
+    if (istream is null) { Console.WriteLine("Could not open G27 input interface."); return; }
+
+    string capPath = args.Length > 1 ? args[1] : "g27-input-capture.txt";
+    Console.WriteLine($"Reading from {idev!.GetFriendlyName()} (maxIn={ilen}). Perform the action sequence now. ~45s. Writing to {capPath}");
+    var buf = new byte[ilen];
+    byte[] latest = new byte[ilen];
+    istream.ReadTimeout = 300;
+    int samples = 0;
+    using var cap = new StreamWriter(capPath, append: false);
+    cap.WriteLine($"# G27 input SAMPLED every 150ms, maxIn={ilen} device={idev.GetFriendlyName()}");
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    long nextSample = 0;
+    while (clock.Elapsed.TotalSeconds < 45)
+    {
+        int n;
+        try { n = istream.Read(buf, 0, buf.Length); if (n > 0) Array.Copy(buf, latest, Math.Min(n, ilen)); }
+        catch (TimeoutException) { /* keep last */ }
+        if (clock.ElapsedMilliseconds >= nextSample)
+        {
+            cap.WriteLine($"[{clock.ElapsedMilliseconds,6}] " + string.Join(" ", latest.Select(x => x.ToString("X2"))));
+            samples++;
+            nextSample += 150;
+        }
+    }
+    istream.Dispose();
+    cap.Flush();
+    Console.WriteLine($"dump complete. {samples} samples (150ms) written to {capPath}");
+    return;
+}
+
 // --- Task 1: enumerate ---
 var initial = DeviceList.Local.GetHidDevices(VID, PID).ToList();
 if (initial.Count == 0)
