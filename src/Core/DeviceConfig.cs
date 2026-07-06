@@ -23,4 +23,18 @@ public sealed class DeviceConfig
 
     /// <summary>Half-width, in normalized units (0..1), of the steering deadzone around center.</summary>
     public double Deadzone { get; set; } = 0.02;
+
+    /// <summary>
+    /// Persistent autocenter (spring) strength, 0..100%. 0 disables autocenter
+    /// entirely — useful for sim games that provide their own force feedback.
+    /// Missing from older config JSON deserializes to 0 (default).
+    /// </summary>
+    public int AutocenterStrength { get; set; } = 0;
+
+    /// <summary>
+    /// Persistent damper strength, 0..100%. 0 disables the damper effect —
+    /// useful for sim games that provide their own force feedback. Missing
+    /// from older config JSON deserializes to 0 (default).
+    /// </summary>
+    public int DamperStrength { get; set; } = 0;
 }

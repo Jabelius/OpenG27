@@ -44,4 +44,20 @@ public class Lg4ffReportsTests
     [Fact]
     public void SpringOff_matches_protocol_table_disable_autocenter()
         => Assert.Equal(new byte[] { 0xF5, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, Lg4ffReports.SpringOff());
+
+    [Fact]
+    public void Damper_matches_protocol_table()
+        => Assert.Equal(new byte[] { 0x21, 0x0C, 0x07, 0x00, 0x07, 0x00, 0x80 }, Lg4ffReports.Damper(0x07, 0x80));
+
+    [Fact]
+    public void Damper_zero_coeff()
+        => Assert.Equal(new byte[] { 0x21, 0x0C, 0x00, 0x00, 0x00, 0x00, 0xFF }, Lg4ffReports.Damper(0x00, 0xFF));
+
+    [Fact]
+    public void Damper_clamps_coeff_above_15_to_15()
+        => Assert.Equal(new byte[] { 0x21, 0x0C, 0x0F, 0x00, 0x0F, 0x00, 0x80 }, Lg4ffReports.Damper(0xFF, 0x80));
+
+    [Fact]
+    public void DamperOff_matches_protocol_table_stop_slot_1()
+        => Assert.Equal(new byte[] { 0x23, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, Lg4ffReports.DamperOff());
 }

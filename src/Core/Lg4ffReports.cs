@@ -40,4 +40,23 @@ public static class Lg4ffReports
     /// <summary>Disable autocenter.</summary>
     public static byte[] SpringOff() =>
         new byte[] { 0xF5, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+    /// <summary>
+    /// Damper effect (slot 1, effect type 0x0C), symmetric coefficient on both
+    /// sides, sign 0, with a saturation/clip value. NOTE: this opcode layout
+    /// is derived from the lg4ff protocol (berarma/new-lg4ff hid-lg4ff.c) by
+    /// analogy with the other slot-1 effect reports above and has not yet
+    /// been verified against real G27 hardware.
+    /// </summary>
+    /// <param name="coeff">Damper coefficient, 4-bit (0..15); values above 15 are clamped to 15.</param>
+    /// <param name="clip">Saturation/clip value.</param>
+    public static byte[] Damper(byte coeff, byte clip)
+    {
+        byte c = Math.Min(coeff, (byte)15);
+        return new byte[] { 0x21, 0x0C, c, 0x00, c, 0x00, clip };
+    }
+
+    /// <summary>Stop the damper effect (slot 1).</summary>
+    public static byte[] DamperOff() =>
+        new byte[] { 0x23, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 }

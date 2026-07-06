@@ -34,6 +34,8 @@ public class ConfigStoreTests : IDisposable
         Assert.Equal(900, config.RotationDeg);
         Assert.Equal(1.0, config.MasterGain, 3);
         Assert.Equal(0.02, config.Deadzone, 3);
+        Assert.Equal(0, config.AutocenterStrength);
+        Assert.Equal(0, config.DamperStrength);
     }
 
     [Fact]
@@ -59,6 +61,8 @@ public class ConfigStoreTests : IDisposable
             RotationDeg = 540,
             MasterGain = 1.25,
             Deadzone = 0.07,
+            AutocenterStrength = 40,
+            DamperStrength = 25,
         };
 
         ConfigStore.Save(original, _tempPath);
@@ -74,6 +78,21 @@ public class ConfigStoreTests : IDisposable
         Assert.Equal(original.RotationDeg, loaded.RotationDeg);
         Assert.Equal(original.MasterGain, loaded.MasterGain, 3);
         Assert.Equal(original.Deadzone, loaded.Deadzone, 3);
+        Assert.Equal(original.AutocenterStrength, loaded.AutocenterStrength);
+        Assert.Equal(original.DamperStrength, loaded.DamperStrength);
+    }
+
+    [Fact]
+    public void Load_defaults_new_fields_to_zero_when_missing_from_json_back_compat()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{ \"RotationDeg\": 720, \"MasterGain\": 1.0, \"Deadzone\": 0.02 }");
+
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(720, config.RotationDeg);
+        Assert.Equal(0, config.AutocenterStrength);
+        Assert.Equal(0, config.DamperStrength);
     }
 
     [Fact]
