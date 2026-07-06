@@ -43,6 +43,32 @@ public partial class MainWindow : Window
     private DeviceConfig _config = ConfigStore.Load();
     private G27RawState? _latestParsedState;
 
+    // ---- Timed auto-range calibration wizard --------------------------
+    //
+    // Replaces the old "hold the wheel at an extreme and click a capture
+    // button" flow: the user clicks Start, a countdown runs, and the app
+    // samples the existing live-state pipeline (fed by _uiTimer at ~30 Hz)
+    // to find centers/extremes automatically.
+    private enum WizardKind { None, Steering, Pedals }
+
+    private static readonly TimeSpan SteeringCenterPhaseDuration = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SteeringSweepPhaseDuration = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan PedalsRestPhaseDuration = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan PedalsPressPhaseDuration = TimeSpan.FromSeconds(10);
+
+    private WizardKind _activeWizard = WizardKind.None;
+    private int _wizardPhase; // 1 = center/rest capture, 2 = sweep/press capture
+    private DateTime _wizardPhaseEndUtc;
+
+    private readonly Averager _steeringCenterAverager = new();
+    private readonly RangeTracker _steeringRangeTracker = new();
+    private AxisCalibration? _steeringBackup;
+
+    // Index 0/1/2 = Throttle/Brake/Clutch (Pedal0/Pedal1/Pedal2), matching G27RawState.
+    private readonly Averager[] _pedalRestAveragers = { new(), new(), new() };
+    private readonly RangeTracker[] _pedalRangeTrackers = { new(), new(), new() };
+    private (PedalCalibration Throttle, PedalCalibration Brake, PedalCalibration Clutch)? _pedalsBackup;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -161,13 +187,15 @@ public partial class MainWindow : Window
         }
 
         ReadsLabel.Text = $"reads: {Interlocked.Read(ref _readCount)}";
+        var now = DateTime.UtcNow;
         if (raw is null)
         {
             LastReadAgoLabel.Text = string.Empty;
+            if (_activeWizard != WizardKind.None)
+                AdvanceWizard(null, now);
             return;
         }
 
-        var now = DateTime.UtcNow;
         LastReadAgoLabel.Text = $"last read {(now - lastRead).TotalMilliseconds:F0} ms ago";
 
         var changed = ByteChangeTracker.GetChangedIndices(_previousDisplayed, raw);
@@ -206,15 +234,17 @@ public partial class MainWindow : Window
 
         _previousDisplayed = raw;
 
+        G27RawState? state = null;
         if (raw.Length >= G27ReportParser.MinLength)
         {
-            G27RawState state = G27ReportParser.Parse(raw);
-            _latestParsedState = state;
+            G27RawState s = G27ReportParser.Parse(raw);
+            state = s;
+            _latestParsedState = s;
 
-            double steer = _config.Steering.Normalize(state.Steering, _config.Deadzone);
-            double throttle = _config.Throttle.Normalize(state.Pedal0);
-            double brake = _config.Brake.Normalize(state.Pedal1);
-            double clutch = _config.Clutch.Normalize(state.Pedal2);
+            double steer = _config.Steering.Normalize(s.Steering, _config.Deadzone);
+            double throttle = _config.Throttle.Normalize(s.Pedal0);
+            double brake = _config.Brake.Normalize(s.Pedal1);
+            double clutch = _config.Clutch.Normalize(s.Pedal2);
 
             // Decoded panel bars, now driven by calibration instead of raw scaling.
             SteeringValueLabel.Text = steer.ToString("F3");
@@ -224,15 +254,18 @@ public partial class MainWindow : Window
             Pedal3Fill.Width = clutch * BarMaxWidth;
 
             // Calibration panel live readouts.
-            SteeringLiveRawLabel.Text = state.Steering.ToString("X4");
+            SteeringLiveRawLabel.Text = s.Steering.ToString("X4");
             SteeringNormalizedLabel.Text = steer.ToString("F3");
-            ThrottleLiveRawLabel.Text = state.Pedal0.ToString("X2");
+            ThrottleLiveRawLabel.Text = s.Pedal0.ToString("X2");
             ThrottleNormalizedLabel.Text = throttle.ToString("F3");
-            BrakeLiveRawLabel.Text = state.Pedal1.ToString("X2");
+            BrakeLiveRawLabel.Text = s.Pedal1.ToString("X2");
             BrakeNormalizedLabel.Text = brake.ToString("F3");
-            ClutchLiveRawLabel.Text = state.Pedal2.ToString("X2");
+            ClutchLiveRawLabel.Text = s.Pedal2.ToString("X2");
             ClutchNormalizedLabel.Text = clutch.ToString("F3");
         }
+
+        if (_activeWizard != WizardKind.None)
+            AdvanceWizard(state, now);
     }
 
     private static Color Lerp(Color a, Color b, double t)
@@ -354,86 +387,212 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---- Calibration panel -------------------------------------------------
+    // ---- Calibration panel: timed auto-range wizard ------------------------
 
-    private void CaptureCenterButton_Click(object sender, RoutedEventArgs e)
+    private void CalibrateSteeringButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_latestParsedState is { } s)
+        if (_activeWizard != WizardKind.None) return;
+
+        _steeringBackup = _config.Steering;
+        _steeringCenterAverager.Reset();
+        _steeringRangeTracker.Reset();
+
+        _activeWizard = WizardKind.Steering;
+        _wizardPhase = 1;
+        _wizardPhaseEndUtc = DateTime.UtcNow + SteeringCenterPhaseDuration;
+        CalibrationStatusLabel.Text = "Hold the wheel CENTERED and don't touch it...";
+        SetWizardControlsEnabled(running: true);
+    }
+
+    private void CalibratePedalsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeWizard != WizardKind.None) return;
+
+        _pedalsBackup = (_config.Throttle, _config.Brake, _config.Clutch);
+        foreach (var a in _pedalRestAveragers) a.Reset();
+        foreach (var r in _pedalRangeTrackers) r.Reset();
+
+        _activeWizard = WizardKind.Pedals;
+        _wizardPhase = 1;
+        _wizardPhaseEndUtc = DateTime.UtcNow + PedalsRestPhaseDuration;
+        CalibrationStatusLabel.Text = "Feet OFF all pedals...";
+        SetWizardControlsEnabled(running: true);
+    }
+
+    private void CalibrationCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeWizard == WizardKind.None) return;
+
+        if (_activeWizard == WizardKind.Steering && _steeringBackup is { } steeringBackup)
         {
-            _config.Steering = _config.Steering with { Center = s.Steering };
-            SteeringCenterCapturedLabel.Text = s.Steering.ToString("X4");
+            _config.Steering = steeringBackup;
+        }
+        else if (_activeWizard == WizardKind.Pedals && _pedalsBackup is { } pedalsBackup)
+        {
+            _config.Throttle = pedalsBackup.Throttle;
+            _config.Brake = pedalsBackup.Brake;
+            _config.Clutch = pedalsBackup.Clutch;
+        }
+
+        _activeWizard = WizardKind.None;
+        CalibrationStatusLabel.Text = "Calibration cancelled — previous values restored.";
+        CalibrationCountdownLabel.Text = string.Empty;
+        ApplyConfigToUi();
+        SetWizardControlsEnabled(running: false);
+    }
+
+    private void SetWizardControlsEnabled(bool running)
+    {
+        CalibrateSteeringButton.IsEnabled = !running;
+        CalibratePedalsButton.IsEnabled = !running;
+        CalibrationCancelButton.IsEnabled = running;
+    }
+
+    /// <summary>
+    /// Advances whichever wizard is active by one UI-timer tick (~30 Hz).
+    /// <paramref name="state"/> is null on ticks where no live report has
+    /// been decoded yet — the countdown/phase-timeout logic still runs, but
+    /// no sample is recorded.
+    /// </summary>
+    private void AdvanceWizard(G27RawState? state, DateTime now)
+    {
+        double remainingSeconds = Math.Max(0.0, (_wizardPhaseEndUtc - now).TotalSeconds);
+        CalibrationCountdownLabel.Text = $"{Math.Ceiling(remainingSeconds):F0}s";
+
+        switch (_activeWizard)
+        {
+            case WizardKind.Steering:
+                AdvanceSteeringWizard(state, now);
+                break;
+            case WizardKind.Pedals:
+                AdvancePedalsWizard(state, now);
+                break;
         }
     }
 
-    private void CaptureLeftButton_Click(object sender, RoutedEventArgs e)
+    private void AdvanceSteeringWizard(G27RawState? state, DateTime now)
     {
-        if (_latestParsedState is { } s)
+        if (_wizardPhase == 1)
         {
-            _config.Steering = _config.Steering with { Left = s.Steering };
-            SteeringLeftCapturedLabel.Text = s.Steering.ToString("X4");
+            if (state is { } s)
+            {
+                _steeringCenterAverager.Add(s.Steering);
+                SteeringCenterCapturedLabel.Text = ((int)Math.Round(_steeringCenterAverager.Mean)).ToString("X4");
+            }
+
+            if (now < _wizardPhaseEndUtc) return;
+
+            if (_steeringCenterAverager.HasData)
+                _config.Steering = _config.Steering with { Center = (int)Math.Round(_steeringCenterAverager.Mean) };
+
+            _wizardPhase = 2;
+            _steeringRangeTracker.Reset();
+            _wizardPhaseEndUtc = now + SteeringSweepPhaseDuration;
+            CalibrationStatusLabel.Text = "Turn the wheel FULL LEFT and FULL RIGHT a few times...";
+        }
+        else
+        {
+            if (state is { } s)
+            {
+                _steeringRangeTracker.Add(s.Steering);
+                SteeringLeftCapturedLabel.Text = _steeringRangeTracker.Min.ToString("X4");
+                SteeringRightCapturedLabel.Text = _steeringRangeTracker.Max.ToString("X4");
+            }
+
+            if (now < _wizardPhaseEndUtc) return;
+
+            if (_steeringRangeTracker.HasData)
+            {
+                _config.Steering = _config.Steering with
+                {
+                    Left = _steeringRangeTracker.Min,
+                    Right = _steeringRangeTracker.Max
+                };
+            }
+
+            CompleteWizard("Steering calibration complete.");
         }
     }
 
-    private void CaptureRightButton_Click(object sender, RoutedEventArgs e)
+    private void AdvancePedalsWizard(G27RawState? state, DateTime now)
     {
-        if (_latestParsedState is { } s)
+        if (_wizardPhase == 1)
         {
-            _config.Steering = _config.Steering with { Right = s.Steering };
-            SteeringRightCapturedLabel.Text = s.Steering.ToString("X4");
+            if (state is { } s)
+            {
+                byte[] raws = { s.Pedal0, s.Pedal1, s.Pedal2 };
+                for (int i = 0; i < 3; i++)
+                    _pedalRestAveragers[i].Add(raws[i]);
+
+                ThrottleRestCapturedLabel.Text = ((int)Math.Round(_pedalRestAveragers[0].Mean)).ToString("X2");
+                BrakeRestCapturedLabel.Text = ((int)Math.Round(_pedalRestAveragers[1].Mean)).ToString("X2");
+                ClutchRestCapturedLabel.Text = ((int)Math.Round(_pedalRestAveragers[2].Mean)).ToString("X2");
+            }
+
+            if (now < _wizardPhaseEndUtc) return;
+
+            if (_pedalRestAveragers[0].HasData)
+                _config.Throttle = _config.Throttle with { Rest = (int)Math.Round(_pedalRestAveragers[0].Mean) };
+            if (_pedalRestAveragers[1].HasData)
+                _config.Brake = _config.Brake with { Rest = (int)Math.Round(_pedalRestAveragers[1].Mean) };
+            if (_pedalRestAveragers[2].HasData)
+                _config.Clutch = _config.Clutch with { Rest = (int)Math.Round(_pedalRestAveragers[2].Mean) };
+
+            foreach (var r in _pedalRangeTrackers) r.Reset();
+            _wizardPhase = 2;
+            _wizardPhaseEndUtc = now + PedalsPressPhaseDuration;
+            CalibrationStatusLabel.Text = "Press each pedal (throttle, brake, clutch) all the way down, one or more times...";
+        }
+        else
+        {
+            if (state is { } s)
+            {
+                byte[] raws = { s.Pedal0, s.Pedal1, s.Pedal2 };
+                for (int i = 0; i < 3; i++)
+                    _pedalRangeTrackers[i].Add(raws[i]);
+
+                ThrottleFullCapturedLabel.Text = FarthestFromRest(_pedalRangeTrackers[0], _config.Throttle.Rest).ToString("X2");
+                BrakeFullCapturedLabel.Text = FarthestFromRest(_pedalRangeTrackers[1], _config.Brake.Rest).ToString("X2");
+                ClutchFullCapturedLabel.Text = FarthestFromRest(_pedalRangeTrackers[2], _config.Clutch.Rest).ToString("X2");
+            }
+
+            if (now < _wizardPhaseEndUtc) return;
+
+            if (_pedalRangeTrackers[0].HasData)
+                _config.Throttle = _config.Throttle with { Pressed = FarthestFromRest(_pedalRangeTrackers[0], _config.Throttle.Rest) };
+            if (_pedalRangeTrackers[1].HasData)
+                _config.Brake = _config.Brake with { Pressed = FarthestFromRest(_pedalRangeTrackers[1], _config.Brake.Rest) };
+            if (_pedalRangeTrackers[2].HasData)
+                _config.Clutch = _config.Clutch with { Pressed = FarthestFromRest(_pedalRangeTrackers[2], _config.Clutch.Rest) };
+
+            CompleteWizard("Pedal calibration complete.");
         }
     }
 
-    private void CaptureThrottleRestButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>Of a tracked min/max range, returns whichever endpoint is furthest from <paramref name="rest"/> — the "fully pressed" extreme regardless of the pedal's raw polarity.</summary>
+    private static int FarthestFromRest(RangeTracker tracker, int rest)
     {
-        if (_latestParsedState is { } s)
-        {
-            _config.Throttle = _config.Throttle with { Rest = s.Pedal0 };
-            ThrottleRestCapturedLabel.Text = s.Pedal0.ToString("X2");
-        }
+        if (!tracker.HasData) return rest;
+        int distMin = Math.Abs(tracker.Min - rest);
+        int distMax = Math.Abs(tracker.Max - rest);
+        return distMax >= distMin ? tracker.Max : tracker.Min;
     }
 
-    private void CaptureThrottleFullButton_Click(object sender, RoutedEventArgs e)
+    private void CompleteWizard(string message)
     {
-        if (_latestParsedState is { } s)
-        {
-            _config.Throttle = _config.Throttle with { Pressed = s.Pedal0 };
-            ThrottleFullCapturedLabel.Text = s.Pedal0.ToString("X2");
-        }
-    }
+        _activeWizard = WizardKind.None;
+        CalibrationStatusLabel.Text = message;
+        CalibrationCountdownLabel.Text = string.Empty;
+        SetWizardControlsEnabled(running: false);
 
-    private void CaptureBrakeRestButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_latestParsedState is { } s)
+        try
         {
-            _config.Brake = _config.Brake with { Rest = s.Pedal1 };
-            BrakeRestCapturedLabel.Text = s.Pedal1.ToString("X2");
+            ConfigStore.Save(_config);
+            StatusText.Text = $"Config saved to {ConfigStore.DefaultPath}";
         }
-    }
-
-    private void CaptureBrakeFullButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_latestParsedState is { } s)
+        catch (Exception ex)
         {
-            _config.Brake = _config.Brake with { Pressed = s.Pedal1 };
-            BrakeFullCapturedLabel.Text = s.Pedal1.ToString("X2");
-        }
-    }
-
-    private void CaptureClutchRestButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_latestParsedState is { } s)
-        {
-            _config.Clutch = _config.Clutch with { Rest = s.Pedal2 };
-            ClutchRestCapturedLabel.Text = s.Pedal2.ToString("X2");
-        }
-    }
-
-    private void CaptureClutchFullButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_latestParsedState is { } s)
-        {
-            _config.Clutch = _config.Clutch with { Pressed = s.Pedal2 };
-            ClutchFullCapturedLabel.Text = s.Pedal2.ToString("X2");
+            StatusText.Text = $"Save config failed: {ex.Message}";
         }
     }
 

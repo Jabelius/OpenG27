@@ -95,7 +95,17 @@
             <GroupBox Grid.Row="4" Header="CALIBRATION" Margin="0,8,0,8">
                 <StackPanel Margin="6">
                     <TextBlock x:Name="CalibrationHintLabel" Margin="0,0,0,8" TextWrapping="Wrap"
-                               Text="Steering: center the wheel and click 'Capture Center'; turn fully left and click 'Capture Full Left'; turn fully right and click 'Capture Full Right'. Pedals: release fully and click 'Capture Rest'; press fully and click 'Capture Full'."/>
+                               Text="Click 'Calibrate Steering' or 'Calibrate Pedals' to run a timed auto-range wizard: follow the on-screen prompt and just move the control through its full range — no need to hold anything while clicking a button."/>
+
+                    <!-- Wizard status bar -->
+                    <Border BorderBrush="DodgerBlue" BorderThickness="1" Padding="8" Margin="0,0,0,10" Background="AliceBlue">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Wizard:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="CalibrationStatusLabel" Text="Idle." FontSize="16" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap" Width="480"/>
+                            <TextBlock x:Name="CalibrationCountdownLabel" Text="" FontSize="24" FontWeight="Bold" Foreground="DodgerBlue" VerticalAlignment="Center" Width="70" HorizontalAlignment="Right"/>
+                            <Button x:Name="CalibrationCancelButton" Content="Cancel" Width="90" IsEnabled="False" Click="CalibrationCancelButton_Click" Margin="12,0,0,0"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- Steering calibration -->
                     <TextBlock Text="Steering" FontWeight="Bold" Margin="0,0,0,4"/>
@@ -106,57 +116,39 @@
                         <TextBlock x:Name="SteeringNormalizedLabel" Text="0.000" Width="80" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button x:Name="CaptureCenterButton" Content="Capture Center" Width="120" Click="CaptureCenterButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="SteeringCenterCapturedLabel" Text="-" Width="70" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Button x:Name="CaptureLeftButton" Content="Capture Full Left" Width="120" Click="CaptureLeftButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="SteeringLeftCapturedLabel" Text="-" Width="70" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Button x:Name="CaptureRightButton" Content="Capture Full Right" Width="120" Click="CaptureRightButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="SteeringRightCapturedLabel" Text="-" Width="70" VerticalAlignment="Center"/>
+                        <Button x:Name="CalibrateSteeringButton" Content="Calibrate Steering" Width="140" Click="CalibrateSteeringButton_Click" Margin="0,0,14,0"/>
+                        <TextBlock Text="Center:" Width="50" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SteeringCenterCapturedLabel" Text="-" Width="60" VerticalAlignment="Center"/>
+                        <TextBlock Text="Left:" Width="40" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SteeringLeftCapturedLabel" Text="-" Width="60" VerticalAlignment="Center"/>
+                        <TextBlock Text="Right:" Width="45" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SteeringRightCapturedLabel" Text="-" Width="60" VerticalAlignment="Center"/>
                     </StackPanel>
 
-                    <!-- Throttle calibration -->
-                    <TextBlock Text="Throttle (idx6)" FontWeight="Bold" Margin="0,0,0,4"/>
+                    <!-- Pedals calibration -->
+                    <TextBlock Text="Pedals" FontWeight="Bold" Margin="0,0,0,4"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                        <TextBlock Text="Live raw:" Width="120" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ThrottleLiveRawLabel" Text="-" Width="80" VerticalAlignment="Center"/>
-                        <TextBlock Text="Normalized:" Width="90" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ThrottleNormalizedLabel" Text="0.000" Width="80" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button x:Name="CaptureThrottleRestButton" Content="Capture Rest" Width="120" Click="CaptureThrottleRestButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="ThrottleRestCapturedLabel" Text="-" Width="70" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Button x:Name="CaptureThrottleFullButton" Content="Capture Full" Width="120" Click="CaptureThrottleFullButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="ThrottleFullCapturedLabel" Text="-" Width="70" VerticalAlignment="Center"/>
-                    </StackPanel>
-
-                    <!-- Brake calibration -->
-                    <TextBlock Text="Brake (idx7)" FontWeight="Bold" Margin="0,0,0,4"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                        <TextBlock Text="Live raw:" Width="120" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="BrakeLiveRawLabel" Text="-" Width="80" VerticalAlignment="Center"/>
-                        <TextBlock Text="Normalized:" Width="90" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="BrakeNormalizedLabel" Text="0.000" Width="80" VerticalAlignment="Center"/>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <Button x:Name="CaptureBrakeRestButton" Content="Capture Rest" Width="120" Click="CaptureBrakeRestButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="BrakeRestCapturedLabel" Text="-" Width="70" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Button x:Name="CaptureBrakeFullButton" Content="Capture Full" Width="120" Click="CaptureBrakeFullButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="BrakeFullCapturedLabel" Text="-" Width="70" VerticalAlignment="Center"/>
-                    </StackPanel>
-
-                    <!-- Clutch calibration -->
-                    <TextBlock Text="Clutch (idx8)" FontWeight="Bold" Margin="0,0,0,4"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                        <TextBlock Text="Live raw:" Width="120" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ClutchLiveRawLabel" Text="-" Width="80" VerticalAlignment="Center"/>
-                        <TextBlock Text="Normalized:" Width="90" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ClutchNormalizedLabel" Text="0.000" Width="80" VerticalAlignment="Center"/>
+                        <TextBlock Text="Throttle (idx6):" Width="120" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ThrottleLiveRawLabel" Text="-" Width="50" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ThrottleNormalizedLabel" Text="0.000" Width="60" VerticalAlignment="Center"/>
+                        <TextBlock Text="Brake (idx7):" Width="100" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="BrakeLiveRawLabel" Text="-" Width="50" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="BrakeNormalizedLabel" Text="0.000" Width="60" VerticalAlignment="Center"/>
+                        <TextBlock Text="Clutch (idx8):" Width="100" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ClutchLiveRawLabel" Text="-" Width="50" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ClutchNormalizedLabel" Text="0.000" Width="60" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="CaptureClutchRestButton" Content="Capture Rest" Width="120" Click="CaptureClutchRestButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="ClutchRestCapturedLabel" Text="-" Width="70" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Button x:Name="CaptureClutchFullButton" Content="Capture Full" Width="120" Click="CaptureClutchFullButton_Click" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="ClutchFullCapturedLabel" Text="-" Width="70" VerticalAlignment="Center"/>
+                        <Button x:Name="CalibratePedalsButton" Content="Calibrate Pedals" Width="140" Click="CalibratePedalsButton_Click" Margin="0,0,14,0"/>
+                        <TextBlock Text="Thr rest/full:" Width="80" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ThrottleRestCapturedLabel" Text="-" Width="35" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ThrottleFullCapturedLabel" Text="-" Width="45" VerticalAlignment="Center"/>
+                        <TextBlock Text="Brk rest/full:" Width="80" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="BrakeRestCapturedLabel" Text="-" Width="35" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="BrakeFullCapturedLabel" Text="-" Width="45" VerticalAlignment="Center"/>
+                        <TextBlock Text="Clt rest/full:" Width="80" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ClutchRestCapturedLabel" Text="-" Width="35" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ClutchFullCapturedLabel" Text="-" Width="45" VerticalAlignment="Center"/>
                     </StackPanel>
                 </StackPanel>
             </GroupBox>
