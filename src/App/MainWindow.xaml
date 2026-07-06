@@ -66,6 +66,25 @@
                                 <StackPanel x:Name="BitGridHost" Orientation="Vertical"/>
                             </StackPanel>
                         </GroupBox>
+
+                        <!-- FFB test controls (moved from the former Tests tab) -->
+                        <GroupBox Header="FFB TEST PANEL" Margin="0,0,0,8">
+                            <StackPanel Margin="6">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="Constant force (-100..+100):" Width="200" VerticalAlignment="Center"/>
+                                    <Slider x:Name="ForceSlider" Minimum="-100" Maximum="100" Width="300" TickFrequency="10" IsEnabled="False" ValueChanged="ForceSlider_ValueChanged"/>
+                                    <TextBlock x:Name="ForceValueLabel" Text="0" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    <Button x:Name="ReleaseForceButton" Content="Release / Stop" Click="ReleaseForceButton_Click" Width="120" Margin="12,0,0,0" IsEnabled="False"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <CheckBox x:Name="SpringToggle" Content="Autocenter spring" Width="200" VerticalAlignment="Center" IsEnabled="False" Checked="SpringToggle_Checked" Unchecked="SpringToggle_Unchecked"/>
+                                    <TextBlock Text="Strength:" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <Slider x:Name="SpringStrengthSlider" Minimum="0" Maximum="100" Value="30" Width="300" IsEnabled="False" ValueChanged="SpringStrengthSlider_ValueChanged"/>
+                                    <TextBlock x:Name="SpringStrengthLabel" Text="30" Width="40" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </StackPanel>
+                                <Button x:Name="PanicButton" Content="PANIC — STOP ALL FORCES" Height="44" Background="Red" Foreground="White" FontWeight="Bold" FontSize="16" IsEnabled="False" Click="PanicButton_Click"/>
+                            </StackPanel>
+                        </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -161,39 +180,22 @@
                                 <Slider x:Name="DeadzoneSlider" Minimum="0" Maximum="20" Value="2" Width="300" TickFrequency="1" ValueChanged="DeadzoneSlider_ValueChanged"/>
                                 <TextBlock x:Name="DeadzoneValueLabel" Text="2%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Autocenter (spring) (0..100%):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="AutocenterStrengthSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="10" ValueChanged="AutocenterStrengthSlider_ValueChanged"/>
+                                <TextBlock x:Name="AutocenterStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Damper (0..100%):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="DamperStrengthSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="10" ValueChanged="DamperStrengthSlider_ValueChanged"/>
+                                <TextBlock x:Name="DamperStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="Set to 0 for sim games that provide their own force feedback." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,10"/>
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="SaveConfigButton" Content="Save Config" Width="120" Margin="0,0,8,0" Click="SaveConfigButton_Click"/>
                                 <Button x:Name="LoadConfigButton" Content="Load Config" Width="120" Margin="0,0,8,0" Click="LoadConfigButton_Click"/>
                                 <Button x:Name="ResetConfigButton" Content="Reset to Defaults" Width="140" Click="ResetConfigButton_Click"/>
                             </StackPanel>
-                        </StackPanel>
-                    </GroupBox>
-                </ScrollViewer>
-            </TabItem>
-
-            <!-- Tests tab: FFB test panel -->
-            <TabItem Header="Tests">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <GroupBox Header="FFB TEST PANEL" Margin="4">
-                        <StackPanel Margin="6">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <TextBlock Text="Constant force (-100..+100):" Width="200" VerticalAlignment="Center"/>
-                                <Slider x:Name="ForceSlider" Minimum="-100" Maximum="100" Width="300" TickFrequency="10" IsEnabled="False" ValueChanged="ForceSlider_ValueChanged"/>
-                                <TextBlock x:Name="ForceValueLabel" Text="0" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                                <Button x:Name="ReleaseForceButton" Content="Release / Stop" Click="ReleaseForceButton_Click" Width="120" Margin="12,0,0,0" IsEnabled="False"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <CheckBox x:Name="SpringToggle" Content="Autocenter spring" Width="200" VerticalAlignment="Center" IsEnabled="False" Checked="SpringToggle_Checked" Unchecked="SpringToggle_Unchecked"/>
-                                <TextBlock Text="Strength:" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                <Slider x:Name="SpringStrengthSlider" Minimum="0" Maximum="100" Value="30" Width="300" IsEnabled="False" ValueChanged="SpringStrengthSlider_ValueChanged"/>
-                                <TextBlock x:Name="SpringStrengthLabel" Text="30" Width="40" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,10,6">
-                                <TextBlock Text="Rotation range, deg (40..900):" Width="200" VerticalAlignment="Center"/>
-                                <TextBox x:Name="RangeTextBox" Width="80" Text="900" IsEnabled="False"/>
-                                <Button x:Name="ApplyRangeButton" Content="Apply range" Click="ApplyRangeButton_Click" Width="110" Margin="10,0,0,0" IsEnabled="False"/>
-                            </StackPanel>
-                            <Button x:Name="PanicButton" Content="PANIC — STOP ALL FORCES" Height="44" Background="Red" Foreground="White" FontWeight="Bold" FontSize="16" IsEnabled="False" Click="PanicButton_Click"/>
                         </StackPanel>
                     </GroupBox>
                 </ScrollViewer>

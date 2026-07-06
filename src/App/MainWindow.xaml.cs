@@ -298,7 +298,10 @@ public partial class MainWindow : Window
             Array.Clear(_changeCounts);
 
             if (_device.Transport is { } transport)
+            {
                 SafeWrite(transport, Lg4ffReports.SetRange(_config.RotationDeg));
+                ApplyPersistentFfbSettings();
+            }
         }
         catch (Exception ex)
         {
@@ -322,8 +325,6 @@ public partial class MainWindow : Window
         ReleaseForceButton.IsEnabled = enabled;
         SpringToggle.IsEnabled = enabled;
         SpringStrengthSlider.IsEnabled = enabled;
-        RangeTextBox.IsEnabled = enabled;
-        ApplyRangeButton.IsEnabled = enabled;
         PanicButton.IsEnabled = enabled;
     }
 
@@ -366,19 +367,6 @@ public partial class MainWindow : Window
         byte strength = (byte)Math.Clamp((int)Math.Round(SpringStrengthSlider.Value / 100.0 * 255.0), 0, 255);
         SafeWrite(t, Lg4ffReports.SpringSet(strength, strength));
         SafeWrite(t, Lg4ffReports.SpringEnable());
-    }
-
-    private void ApplyRangeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (!int.TryParse(RangeTextBox.Text, out int deg))
-        {
-            StatusText.Text = "Invalid rotation range value.";
-            return;
-        }
-        deg = Math.Clamp(deg, 40, 900);
-        RangeTextBox.Text = deg.ToString();
-        if (_device.Transport is { } t)
-            SafeWrite(t, Lg4ffReports.SetRange(deg));
     }
 
     private void PanicButton_Click(object sender, RoutedEventArgs e)
@@ -675,12 +663,66 @@ public partial class MainWindow : Window
         _config.Deadzone = e.NewValue / 100.0;
     }
 
+    private void AutocenterStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        int pct = (int)Math.Round(e.NewValue);
+        AutocenterStrengthValueLabel.Text = $"{pct}%";
+        _config.AutocenterStrength = pct;
+        ApplyPersistentFfbSettings();
+    }
+
+    private void DamperStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        int pct = (int)Math.Round(e.NewValue);
+        DamperStrengthValueLabel.Text = $"{pct}%";
+        _config.DamperStrength = pct;
+        ApplyPersistentFfbSettings();
+    }
+
+    /// <summary>
+    /// Pushes the persisted autocenter/damper strengths (from <see cref="_config"/>)
+    /// to the wheel. Applied on connect and whenever the user changes the
+    /// Autocenter/Damper sliders or saves config. No-op when disconnected.
+    /// </summary>
+    private void ApplyPersistentFfbSettings()
+    {
+        if (_device.Transport is not { } t)
+            return;
+
+        if (_config.AutocenterStrength > 0)
+        {
+            double pct = _config.AutocenterStrength / 100.0;
+            byte slope = (byte)Math.Clamp((int)Math.Round(pct * 15.0), 0, 15);
+            byte clip = (byte)Math.Clamp((int)Math.Round(pct * 255.0), 0, 255);
+            SafeWrite(t, Lg4ffReports.SpringSet(slope, clip));
+            SafeWrite(t, Lg4ffReports.SpringEnable());
+        }
+        else
+        {
+            SafeWrite(t, Lg4ffReports.SpringOff());
+        }
+
+        if (_config.DamperStrength > 0)
+        {
+            double pct = _config.DamperStrength / 100.0;
+            byte coeff = (byte)Math.Clamp((int)Math.Round(pct * 15.0), 0, 15);
+            SafeWrite(t, Lg4ffReports.Damper(coeff, 0xFF));
+        }
+        else
+        {
+            SafeWrite(t, Lg4ffReports.DamperOff());
+        }
+    }
+
     private void SaveConfigButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             ConfigStore.Save(_config);
             StatusText.Text = $"Config saved to {ConfigStore.DefaultPath}";
+            ApplyPersistentFfbSettings();
         }
         catch (Exception ex)
         {
@@ -708,6 +750,8 @@ public partial class MainWindow : Window
         RotationSlider.Value = _config.RotationDeg;
         MasterGainSlider.Value = _config.MasterGain * 100.0;
         DeadzoneSlider.Value = _config.Deadzone * 100.0;
+        AutocenterStrengthSlider.Value = _config.AutocenterStrength;
+        DamperStrengthSlider.Value = _config.DamperStrength;
 
         SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
         SteeringLeftCapturedLabel.Text = _config.Steering.Left.ToString("X4");
