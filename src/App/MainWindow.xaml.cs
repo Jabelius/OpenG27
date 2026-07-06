@@ -4,6 +4,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using OpenG27FFB.App.Logic;
 using OpenG27FFB.Core;
+using OpenG27FFB.VJoy;
 
 namespace OpenG27FFB.App;
 
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     private static readonly Color NormalColor = Color.FromRgb(0xE8, 0xE8, 0xE8);
 
     private readonly G27Device _device = new();
+    private readonly VJoyBridge _vjoyBridge = new();
     private readonly DispatcherTimer _uiTimer;
 
     // Raw byte cell UI, indexed 0..11.
@@ -84,8 +86,10 @@ public partial class MainWindow : Window
         BuildBitGrid();
         ApplyConfigToUi();
         RefreshVJoyStatus();
+        RefreshBridgeStatus();
 
         _device.InputReportReceived += OnInputReportReceived;
+        _device.InputReportReceived += OnBridgeInputReportReceived;
         _device.StatusChanged += (_, msg) => Dispatcher.Invoke(() => StatusText.Text = msg);
         _device.ReadError += (_, ex) => Dispatcher.Invoke(() => StatusText.Text = $"Read loop stopped: {ex.Message}");
 
@@ -182,6 +186,24 @@ public partial class MainWindow : Window
             _lastReadUtc = DateTime.UtcNow;
         }
         Interlocked.Increment(ref _readCount);
+    }
+
+    /// <summary>
+    /// Runs on the G27Device background read thread (same as
+    /// <see cref="OnInputReportReceived"/>) — feeds every raw report
+    /// straight into the vJoy bridge when it is running, independent of the
+    /// ~30 Hz UI timer, so vJoy sees input at the wheel's native report rate.
+    /// No-op (and cheap) when the bridge isn't running.
+    /// </summary>
+    private void OnBridgeInputReportReceived(object? sender, byte[] report)
+    {
+        if (!_vjoyBridge.IsRunning)
+            return;
+        if (report.Length < G27ReportParser.MinLength)
+            return;
+
+        G27RawState state = G27ReportParser.Parse(report);
+        _vjoyBridge.Update(state, _config);
     }
 
     private void UiTimer_Tick(object? sender, EventArgs e)
@@ -793,6 +815,7 @@ public partial class MainWindow : Window
         finally
         {
             RefreshVJoyStatus();
+            RefreshBridgeStatus();
             VJoySetupButton.IsEnabled = true;
         }
     }
@@ -800,6 +823,46 @@ public partial class MainWindow : Window
     private void RefreshVJoyStatus()
     {
         VJoyStatusLabel.Text = VJoySetup.IsInstalled() ? "vJoy: installed" : "vJoy: not installed";
+    }
+
+    // ---- Wreckfest bridge (input only) --------------------------------------
+
+    private void BridgeToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vjoyBridge.IsRunning)
+        {
+            _vjoyBridge.Stop();
+            RefreshBridgeStatus();
+            return;
+        }
+
+        if (!_vjoyBridge.VJoyAvailable())
+        {
+            RefreshBridgeStatus();
+            StatusText.Text = "vJoy not available — run \"Set up vJoy\" first.";
+            return;
+        }
+
+        BridgeStartResult result = _vjoyBridge.Start();
+        BridgeStatusLabel.Text = result.Message;
+        if (!result.Success)
+            StatusText.Text = result.Message;
+
+        RefreshBridgeStatus();
+    }
+
+    /// <summary>
+    /// Refreshes the bridge status line/toggle button label/enabled state.
+    /// Called at startup, after every toggle, and after "Set up vJoy"
+    /// completes (vJoy may have just become available).
+    /// </summary>
+    private void RefreshBridgeStatus()
+    {
+        bool available = _vjoyBridge.VJoyAvailable();
+
+        BridgeStatusLabel.Text = _vjoyBridge.DescribeAvailability();
+        BridgeToggleButton.Content = _vjoyBridge.IsRunning ? "Stop Wreckfest Bridge" : "Start Wreckfest Bridge";
+        BridgeToggleButton.IsEnabled = _vjoyBridge.IsRunning || available;
     }
 
     private void SafeWrite(IWheelTransport t, byte[] report)
@@ -811,6 +874,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _uiTimer.Stop();
+        _vjoyBridge.Stop();
         _device.Disconnect();
         base.OnClosed(e);
     }

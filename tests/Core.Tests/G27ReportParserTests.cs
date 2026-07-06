@@ -54,4 +54,38 @@ public class G27ReportParserTests
 
         Assert.Throws<ArgumentException>(() => G27ReportParser.Parse(tooShort));
     }
+
+    [Fact]
+    public void Buttons_defaults_to_zero_when_report_has_no_bytes_past_idx8()
+    {
+        byte[] report = { 0, 0, 0, 0, 0, 0x80, 0xFF, 0xFF, 0xFF }; // exactly MinLength, nothing past idx8
+
+        G27RawState state = G27ReportParser.Parse(report);
+
+        Assert.Equal(0UL, state.Buttons);
+    }
+
+    [Fact]
+    public void Buttons_packs_bytes_from_idx9_onward_little_endian()
+    {
+        byte[] report = { 0, 0, 0, 0, 0, 0x80, 0xFF, 0xFF, 0xFF, 0x01, 0x02, 0x03 };
+
+        G27RawState state = G27ReportParser.Parse(report);
+
+        Assert.Equal(0x030201UL, state.Buttons);
+    }
+
+    [Fact]
+    public void ExtractButtonBits_returns_zero_when_start_index_is_past_the_end()
+    {
+        byte[] report = { 1, 2, 3 };
+
+        Assert.Equal(0UL, G27ReportParser.ExtractButtonBits(report, 9));
+    }
+
+    [Fact]
+    public void ExtractButtonBits_throws_on_null_report()
+    {
+        Assert.Throws<ArgumentNullException>(() => G27ReportParser.ExtractButtonBits(null!, 0));
+    }
 }

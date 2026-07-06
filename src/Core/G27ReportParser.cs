@@ -9,7 +9,15 @@ namespace OpenG27FFB.Core;
 /// <see cref="AxisCalibration"/>/<see cref="PedalCalibration"/>) turns these
 /// raw values into normalized ranges; this type carries no scale.
 /// </summary>
-public readonly record struct G27RawState(ushort Steering, byte Pedal0, byte Pedal1, byte Pedal2);
+/// <param name="Buttons">
+/// Best-effort raw button/gear bitmask, packed little-endian starting at
+/// <see cref="G27ReportParser.ButtonsStartIndex"/> (bit 0 = LSB of that
+/// byte). The exact bit-to-physical-button mapping has not been reverse
+/// engineered yet — this is a placeholder good enough to forward "some bit
+/// changed" into vJoy buttons until a hardware-verified mapping lands.
+/// Defaults to 0 for reports shorter than <see cref="G27ReportParser.ButtonsStartIndex"/> + 1 bytes.
+/// </param>
+public readonly record struct G27RawState(ushort Steering, byte Pedal0, byte Pedal1, byte Pedal2, ulong Buttons = 0);
 
 /// <summary>
 /// Pure decoder for the 12-byte G27 native-mode input report.
@@ -20,8 +28,16 @@ public static class G27ReportParser
     public const int MinLength = 9;
 
     /// <summary>
-    /// Decodes steering (idx4 low byte, idx5 high byte) and the three pedal
-    /// bytes (idx6/idx7/idx8) from a raw input report.
+    /// First byte index (idx9) treated as button/gear bits by <see cref="ExtractButtonBits"/>.
+    /// Bytes idx9.. have not been reverse engineered yet (see <see cref="G27RawState.Buttons"/>).
+    /// </summary>
+    public const int ButtonsStartIndex = 9;
+
+    /// <summary>
+    /// Decodes steering (idx4 low byte, idx5 high byte), the three pedal
+    /// bytes (idx6/idx7/idx8), and a best-effort button/gear bitmask (any
+    /// bytes from <see cref="ButtonsStartIndex"/> onward) from a raw input
+    /// report.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="report"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -39,6 +55,30 @@ public static class G27ReportParser
         }
 
         ushort steering = (ushort)(report[4] | (report[5] << 8));
-        return new G27RawState(steering, report[6], report[7], report[8]);
+        ulong buttons = ExtractButtonBits(report, ButtonsStartIndex);
+        return new G27RawState(steering, report[6], report[7], report[8], buttons);
+    }
+
+    /// <summary>
+    /// Packs the bytes of <paramref name="report"/> from <paramref name="startIndex"/>
+    /// onward into a little-endian bitmask (byte startIndex -> bits 0..7,
+    /// byte startIndex+1 -> bits 8..15, etc.), stopping once 64 bits or the
+    /// end of the report is reached. Returns 0 if <paramref name="startIndex"/>
+    /// is at or past the end of the report. Pure and side-effect free so it
+    /// is independently testable.
+    /// </summary>
+    public static ulong ExtractButtonBits(byte[] report, int startIndex)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        ulong bits = 0;
+        int bitPos = 0;
+        for (int i = startIndex; i >= 0 && i < report.Length && bitPos < 64; i++)
+        {
+            bits |= (ulong)report[i] << bitPos;
+            bitPos += 8;
+        }
+
+        return bits;
     }
 }
