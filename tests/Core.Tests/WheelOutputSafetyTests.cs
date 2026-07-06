@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using OpenG27FFB.Core;
 using Xunit;
 
@@ -123,5 +124,79 @@ public class WheelOutputSafetyTests
         Assert.Equal(Lg4ffReports.NativeSwitch(), transport.Writes[0]);
         Assert.Equal(Lg4ffReports.SetRange(options.DefaultRangeDeg), transport.Writes[1]);
         Assert.Equal(Lg4ffReports.SpringOff(), transport.Writes[2]);
+    }
+
+    [Fact]
+    public void Constructor_throws_when_MaxSlewPerTick_is_zero()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new WheelOutputOptions(MaxSlewPerTick: 0.0, WatchdogMs: 1000));
+        Assert.Equal("MaxSlewPerTick", ex.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_throws_when_MaxSlewPerTick_is_negative()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new WheelOutputOptions(MaxSlewPerTick: -0.1, WatchdogMs: 1000));
+        Assert.Equal("MaxSlewPerTick", ex.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_throws_when_WatchdogMs_is_zero()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new WheelOutputOptions(MaxSlewPerTick: 0.5, WatchdogMs: 0));
+        Assert.Equal("WatchdogMs", ex.ParamName);
+    }
+
+    [Fact]
+    public void RampToCenter_forces_center_as_final_write_even_when_step_cap_is_exhausted()
+    {
+        var transport = new FakeWheelTransport();
+        long clockMs = 0;
+        // Slew rate so tiny that reaching 0 from full deflection would take
+        // ~10,000,000 steps -- far beyond RampToCenter's 100,000-step cap, so
+        // the bounded loop cannot converge and must rely on the fail-safe.
+        var options = new WheelOutputOptions(MaxSlewPerTick: 1e-7, WatchdogMs: 1000);
+        var output = new WheelOutput(transport, options, () => clockMs);
+
+        output.SetForce(1.0);
+        output.Panic();
+
+        byte last = transport.Writes[^1][2];
+        Assert.Equal(0x80, last);
+
+        double currentForce = GetCurrentForce(output);
+        Assert.Equal(0.0, currentForce);
+    }
+
+    [Fact]
+    public void Watchdog_does_not_trip_when_elapsed_equals_WatchdogMs_but_trips_one_ms_later()
+    {
+        var transport = new FakeWheelTransport();
+        long clockMs = 0;
+        var options = new WheelOutputOptions(MaxSlewPerTick: 1.0, WatchdogMs: 100);
+        var output = new WheelOutput(transport, options, () => clockMs);
+
+        output.SetForce(1.0); // slew=1.0 => reaches full deflection in one call
+        transport.Writes.Clear();
+
+        clockMs += 100; // elapsed == WatchdogMs exactly: strict '>' means no trip
+        output.Tick();
+        byte atExactBoundary = transport.Writes[^1][2];
+        Assert.NotEqual(0x80, atExactBoundary);
+
+        clockMs += 1; // elapsed == WatchdogMs + 1: now it must trip
+        output.Tick();
+        byte pastBoundary = transport.Writes[^1][2];
+        Assert.Equal(0x80, pastBoundary);
+    }
+
+    private static double GetCurrentForce(WheelOutput output)
+    {
+        FieldInfo field = typeof(WheelOutput).GetField("_currentForce", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("_currentForce field not found");
+        return (double)field.GetValue(output)!;
     }
 }

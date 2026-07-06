@@ -85,19 +85,18 @@ public sealed class WheelOutput : IDisposable
 
     private void RampToCenter()
     {
-        if (_options.MaxSlewPerTick <= 0)
-        {
-            _currentForce = 0.0;
-            WriteCurrentForce();
-            return;
-        }
-
         const int maxSteps = 100_000; // guard against pathological slew configs
         for (int i = 0; i < maxSteps && _currentForce != 0.0; i++)
         {
             _currentForce = StepToward(_currentForce, 0.0);
             WriteCurrentForce();
         }
+
+        // Fail-safe: regardless of whether the ramp converged within the step
+        // budget, unconditionally force center so Panic()/Dispose() can never
+        // leave the wheel applying torque.
+        _currentForce = 0.0;
+        WriteCurrentForce();
     }
 
     private double StepToward(double current, double target)
