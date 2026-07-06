@@ -73,7 +73,8 @@ public partial class MainWindow : Window
     private readonly RangeTracker _steeringRangeTracker = new();
     private AxisCalibration? _steeringBackup;
 
-    // Index 0/1/2 = Throttle/Brake/Clutch (Pedal0/Pedal1/Pedal2), matching G27RawState.
+    // Index 0/1/2 = Throttle/Brake/Clutch (G27RawState.Throttle/Brake/Clutch,
+    // i.e. Pedal2/Pedal1/Pedal0 — hardware-confirmed idx8/idx7/idx6).
     private readonly Averager[] _pedalRestAveragers =
     {
         new(maxSamples: CenterRestAverageWindow),
@@ -314,9 +315,9 @@ public partial class MainWindow : Window
             _latestParsedState = s;
 
             double steer = _config.Steering.Normalize(s.Steering, _config.Deadzone);
-            double throttle = _config.Throttle.Normalize(s.Pedal0);
-            double brake = _config.Brake.Normalize(s.Pedal1);
-            double clutch = _config.Clutch.Normalize(s.Pedal2);
+            double throttle = _config.Throttle.Normalize(s.Throttle);
+            double brake = _config.Brake.Normalize(s.Brake);
+            double clutch = _config.Clutch.Normalize(s.Clutch);
 
             // Decoded panel bars, now driven by calibration instead of raw scaling.
             SteeringValueLabel.Text = steer.ToString("F3");
@@ -328,11 +329,11 @@ public partial class MainWindow : Window
             // Calibration panel live readouts.
             SteeringLiveRawLabel.Text = s.Steering.ToString("X4");
             SteeringNormalizedLabel.Text = steer.ToString("F3");
-            ThrottleLiveRawLabel.Text = s.Pedal0.ToString("X2");
+            ThrottleLiveRawLabel.Text = s.Throttle.ToString("X2");
             ThrottleNormalizedLabel.Text = throttle.ToString("F3");
-            BrakeLiveRawLabel.Text = s.Pedal1.ToString("X2");
+            BrakeLiveRawLabel.Text = s.Brake.ToString("X2");
             BrakeNormalizedLabel.Text = brake.ToString("F3");
-            ClutchLiveRawLabel.Text = s.Pedal2.ToString("X2");
+            ClutchLiveRawLabel.Text = s.Clutch.ToString("X2");
             ClutchNormalizedLabel.Text = clutch.ToString("F3");
         }
 
@@ -649,7 +650,7 @@ public partial class MainWindow : Window
 
     private void FeedPedalsWizard(G27RawState s)
     {
-        byte[] raws = { s.Pedal0, s.Pedal1, s.Pedal2 };
+        byte[] raws = { s.Throttle, s.Brake, s.Clutch };
 
         if (_wizardPhase == 1)
         {

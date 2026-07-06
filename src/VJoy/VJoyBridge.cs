@@ -26,6 +26,13 @@ public sealed class VJoyBridge : IDisposable
     /// <summary>Number of vJoy buttons to feed from <see cref="G27RawState.Buttons"/>, matching the 16 buttons vJoyConfig sets up for device 1 (see VJoySetup.VJoyConfigArgs).</summary>
     private const int ButtonCount = 16;
 
+    /// <summary>
+    /// Whether to forward G27 button/gear bits to vJoy. Disabled until the
+    /// exact bit positions are mapped — the current raw bitmask (report bytes
+    /// idx9..11) has non-zero rest baselines and produces stuck-button noise.
+    /// </summary>
+    private static readonly bool ForwardButtons = false;
+
     /// <summary>True once <see cref="Start"/> has successfully acquired device 1 and <see cref="Stop"/> has not been called since.</summary>
     public bool IsRunning { get; private set; }
 
@@ -138,9 +145,9 @@ public sealed class VJoyBridge : IDisposable
             return;
 
         double steer = cfg.Steering.Normalize(raw.Steering, cfg.Deadzone);
-        double throttle = cfg.Throttle.Normalize(raw.Pedal0);
-        double brake = cfg.Brake.Normalize(raw.Pedal1);
-        double clutch = cfg.Clutch.Normalize(raw.Pedal2);
+        double throttle = cfg.Throttle.Normalize(raw.Throttle);  // idx8 (hardware-confirmed)
+        double brake = cfg.Brake.Normalize(raw.Brake);           // idx7
+        double clutch = cfg.Clutch.Normalize(raw.Clutch);        // idx6
 
         try
         {
@@ -149,10 +156,21 @@ public sealed class VJoyBridge : IDisposable
             NativeVJoy.SetAxis(VJoyAxisMapping.MapPedal(brake), DeviceId, VJoyAxis.Z);
             NativeVJoy.SetAxis(VJoyAxisMapping.MapPedal(clutch), DeviceId, VJoyAxis.Rx);
 
-            for (int i = 0; i < ButtonCount; i++)
+            // Button forwarding is intentionally DISABLED: the raw G27 report
+            // bytes idx9..11 (source of raw.Buttons) carry non-zero baselines
+            // at rest (e.g. 0x67/0x77/0x98), so forwarding them bit-for-bit
+            // lit up ~half of vJoy's buttons even when nothing was pressed —
+            // making the virtual wheel look faulty (stuck buttons), which can
+            // cause games to reject it. Axes (steering/pedals) are what matter
+            // for driving. Re-enable once the exact button/gear bit positions
+            // are reverse-engineered via the Monitor's bit grid.
+            if (ForwardButtons)
             {
-                bool pressed = ((raw.Buttons >> i) & 1UL) != 0;
-                NativeVJoy.SetBtn(pressed, DeviceId, (byte)(i + 1));
+                for (int i = 0; i < ButtonCount; i++)
+                {
+                    bool pressed = ((raw.Buttons >> i) & 1UL) != 0;
+                    NativeVJoy.SetBtn(pressed, DeviceId, (byte)(i + 1));
+                }
             }
         }
         catch (Exception ex) when (IsNativeLoadFailure(ex))

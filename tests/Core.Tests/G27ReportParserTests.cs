@@ -30,7 +30,7 @@ public class G27ReportParserTests
     }
 
     [Fact]
-    public void Pedals_map_to_idx6_idx7_idx8_in_throttle_brake_clutch_order()
+    public void Pedal_raw_fields_map_to_idx6_idx7_idx8_positionally()
     {
         byte[] report = { 0, 0, 0, 0, 0, 0x80, 0x11, 0x22, 0x33, 0, 0, 0 };
 
@@ -39,6 +39,17 @@ public class G27ReportParserTests
         Assert.Equal(0x11, state.Pedal0);
         Assert.Equal(0x22, state.Pedal1);
         Assert.Equal(0x33, state.Pedal2);
+    }
+
+    [Fact]
+    public void Semantic_pedal_properties_use_hardware_confirmed_order_idx6_clutch_idx7_brake_idx8_throttle()
+    {
+        // Hardware-confirmed via the live monitor: idx6=Clutch, idx7=Brake, idx8=Throttle.
+        var state = new G27RawState(Steering: 0x8000, Pedal0: 0xAA, Pedal1: 0xBB, Pedal2: 0xCC);
+
+        Assert.Equal(0xAA, state.Clutch);
+        Assert.Equal(0xBB, state.Brake);
+        Assert.Equal(0xCC, state.Throttle);
     }
 
     [Fact]

@@ -154,9 +154,9 @@ device.InputReportReceived += (_, report) =>
     G27RawState raw = G27ReportParser.Parse(report);
 
     double steer = config.Steering.Normalize(raw.Steering, config.Deadzone);   // -1..+1, 0 = center
-    double throttle = config.Throttle.Normalize(raw.Pedal0);                   // 0..1
-    double brake = config.Brake.Normalize(raw.Pedal1);                         // 0..1
-    double clutch = config.Clutch.Normalize(raw.Pedal2);                       // 0..1
+    double throttle = config.Throttle.Normalize(raw.Throttle);                 // 0..1 (idx8, hardware-confirmed)
+    double brake = config.Brake.Normalize(raw.Brake);                         // 0..1 (idx7)
+    double clutch = config.Clutch.Normalize(raw.Clutch);                       // 0..1 (idx6)
 
     float wheel = (float)((steer + 1.0) / 2.0); // -1..+1 -> 0..1, 0.5 = center
 
