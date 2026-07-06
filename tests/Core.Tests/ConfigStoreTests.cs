@@ -96,6 +96,28 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_defaults_AutoConnectOnStartup_to_true_when_missing_from_json_back_compat()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{ \"RotationDeg\": 720 }");
+
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        Assert.True(config.AutoConnectOnStartup);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_AutoConnectOnStartup_false()
+    {
+        var original = new DeviceConfig { AutoConnectOnStartup = false };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.False(loaded.AutoConnectOnStartup);
+    }
+
+    [Fact]
     public void Save_creates_directory_if_missing()
     {
         Assert.False(File.Exists(_tempPath));

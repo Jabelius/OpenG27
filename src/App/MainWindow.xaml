@@ -192,6 +192,8 @@
                                 <TextBlock x:Name="DamperStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
                             <TextBlock Text="Set to 0 for sim games that provide their own force feedback." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="AutoConnectOnStartupCheckBox" Content="Auto-connect on startup" Margin="0,0,0,10"
+                                      Checked="AutoConnectOnStartupCheckBox_Changed" Unchecked="AutoConnectOnStartupCheckBox_Changed"/>
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="SaveConfigButton" Content="Save Config" Width="120" Margin="0,0,8,0" Click="SaveConfigButton_Click"/>
                                 <Button x:Name="LoadConfigButton" Content="Load Config" Width="120" Margin="0,0,8,0" Click="LoadConfigButton_Click"/>
@@ -225,6 +227,34 @@
                         </StackPanel>
                     </GroupBox>
                     </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Profiles tab: per-game auto-detected rotation/autocenter/damper -->
+            <TabItem Header="Profiles">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <GroupBox Header="GAME PROFILES" Margin="4">
+                        <StackPanel Margin="6">
+                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
+                                       Text="Set each game's rotation to match the number you set inside that game. When a configured game's process is running, its rotation/autocenter/damper are applied to the wheel automatically; when it closes, the app's own Settings values are restored."/>
+
+                            <TextBlock x:Name="ActiveProfileLabel" Text="Active: none" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                            <ListBox x:Name="ProfilesList" Height="220" Margin="0,0,0,8">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="AddProfileButton" Content="Add" Width="90" Margin="0,0,8,0" Click="AddProfileButton_Click"/>
+                                <Button x:Name="EditProfileButton" Content="Edit" Width="90" Margin="0,0,8,0" Click="EditProfileButton_Click"/>
+                                <Button x:Name="DeleteProfileButton" Content="Delete" Width="90" Click="DeleteProfileButton_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
                 </ScrollViewer>
             </TabItem>
         </TabControl>

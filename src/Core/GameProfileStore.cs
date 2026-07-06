@@ -1,0 +1,63 @@
+using System.Text.Json;
+
+namespace OpenG27FFB.Core;
+
+/// <summary>
+/// Loads/saves the list of <see cref="GameProfile"/>s as JSON. Defaults to
+/// <c>%APPDATA%\OpenG27FFB\game-profiles.json</c>, but the path is an
+/// optional parameter on both methods so tests can point at a temp file
+/// instead of touching the real user profile.
+/// </summary>
+public static class GameProfileStore
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+
+    /// <summary>Default game-profiles file location: %APPDATA%\OpenG27FFB\game-profiles.json.</summary>
+    public static string DefaultPath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "OpenG27FFB",
+        "game-profiles.json");
+
+    /// <summary>
+    /// Loads profiles from <paramref name="path"/> (or <see cref="DefaultPath"/>).
+    /// Returns a default list (a single Wreckfest 2 profile) if the file is
+    /// missing, empty, or fails to parse — profile loading should never crash
+    /// on a missing/corrupt file.
+    /// </summary>
+    public static List<GameProfile> Load(string? path = null)
+    {
+        path ??= DefaultPath;
+        try
+        {
+            if (!File.Exists(path))
+                return DefaultProfiles();
+
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json))
+                return DefaultProfiles();
+
+            return JsonSerializer.Deserialize<List<GameProfile>>(json) ?? DefaultProfiles();
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return DefaultProfiles();
+        }
+    }
+
+    /// <summary>Saves <paramref name="profiles"/> as JSON to <paramref name="path"/> (or <see cref="DefaultPath"/>), creating the directory if needed.</summary>
+    public static void Save(IReadOnlyList<GameProfile> profiles, string? path = null)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        path ??= DefaultPath;
+
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        string json = JsonSerializer.Serialize(profiles, SerializerOptions);
+        File.WriteAllText(path, json);
+    }
+
+    private static List<GameProfile> DefaultProfiles() =>
+        new() { new GameProfile(Name: "Wreckfest 2", ProcessMatch: "Wreckfest2", RotationDeg: 540, AutocenterStrength: 0, DamperStrength: 0) };
+}

@@ -21,6 +21,11 @@ public partial class MainWindow : Window
     private readonly VJoyBridge _vjoyBridge = new();
     private readonly DispatcherTimer _uiTimer;
 
+    // ---- Per-game profiles / auto-detection ------------------------------
+    private List<GameProfile> _gameProfiles = GameProfileStore.Load();
+    private readonly GameDetector _gameDetector;
+    private GameProfile? _activeGameProfile;
+
     // Raw byte cell UI, indexed 0..11.
     private readonly System.Windows.Controls.TextBlock[] _byteHexLabels = new System.Windows.Controls.TextBlock[ReportLength];
     private readonly System.Windows.Controls.TextBlock[] _byteAgeLabels = new System.Windows.Controls.TextBlock[ReportLength];
@@ -87,6 +92,7 @@ public partial class MainWindow : Window
         ApplyConfigToUi();
         RefreshVJoyStatus();
         RefreshBridgeStatus();
+        RefreshGameProfilesUi();
 
         _device.InputReportReceived += OnInputReportReceived;
         _device.InputReportReceived += OnBridgeInputReportReceived;
@@ -96,6 +102,44 @@ public partial class MainWindow : Window
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) }; // ~30 Hz
         _uiTimer.Tick += UiTimer_Tick;
         _uiTimer.Start();
+
+        _gameDetector = new GameDetector(_gameProfiles);
+        _gameDetector.GameActivated += (_, profile) => Dispatcher.Invoke(() => OnGameActivated(profile));
+        _gameDetector.GameDeactivated += (_, profile) => Dispatcher.Invoke(() => OnGameDeactivated(profile));
+        _gameDetector.Start();
+
+        if (_config.AutoConnectOnStartup)
+            _ = AutoConnectOnStartupAsync();
+    }
+
+    /// <summary>
+    /// Fire-and-forget best-effort connect attempt on startup (when enabled
+    /// via <see cref="DeviceConfig.AutoConnectOnStartup"/>), so per-game
+    /// profile detection can apply settings hands-off without the user
+    /// having to click Connect first. Any failure (wheel not plugged in,
+    /// etc.) is reported to the status line, not thrown/crashed on.
+    /// </summary>
+    private async Task AutoConnectOnStartupAsync()
+    {
+        StatusText.Text = "Auto-connecting...";
+        try
+        {
+            await Task.Run(() => _device.Connect());
+            StatusText.Text = $"Connected (maxIn={_device.InputReportLength})";
+            ConnectButton.IsEnabled = false;
+            DisconnectButton.IsEnabled = true;
+            SetFfbControlsEnabled(true);
+
+            if (_device.Transport is { } transport)
+            {
+                SafeWrite(transport, Lg4ffReports.SetRange(_config.RotationDeg));
+                ApplyPersistentFfbSettings();
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Auto-connect failed: {ex.Message} (click Connect to retry manually)";
+        }
     }
 
     private void BuildRawBytePanel()
@@ -714,11 +758,23 @@ public partial class MainWindow : Window
         if (_device.Transport is not { } t)
             return;
 
-        if (_config.AutocenterStrength > 0)
+        ApplyAutocenterAndDamper(t, _config.AutocenterStrength, _config.DamperStrength);
+    }
+
+    /// <summary>
+    /// Maps an autocenter/damper strength percentage (0..100) to the raw
+    /// slope/clip and damper-coefficient bytes and pushes them to the wheel.
+    /// This is the single shared mapping used by the Settings-tab sliders
+    /// (<see cref="ApplyPersistentFfbSettings"/>) and automatic per-game
+    /// profile application (<see cref="OnGameActivated"/>/<see cref="OnGameDeactivated"/>),
+    /// so both paths always compute identical wheel commands for the same
+    /// strength values.
+    /// </summary>
+    private void ApplyAutocenterAndDamper(IWheelTransport t, int autocenterStrengthPct, int damperStrengthPct)
+    {
+        if (autocenterStrengthPct > 0)
         {
-            double pct = _config.AutocenterStrength / 100.0;
-            byte slope = (byte)Math.Clamp((int)Math.Round(pct * 15.0), 0, 15);
-            byte clip = (byte)Math.Clamp((int)Math.Round(pct * 255.0), 0, 255);
+            (byte slope, byte clip) = MapAutocenterStrength(autocenterStrengthPct);
             SafeWrite(t, Lg4ffReports.SpringSet(slope, clip));
             SafeWrite(t, Lg4ffReports.SpringEnable());
         }
@@ -727,16 +783,85 @@ public partial class MainWindow : Window
             SafeWrite(t, Lg4ffReports.SpringOff());
         }
 
-        if (_config.DamperStrength > 0)
+        if (damperStrengthPct > 0)
         {
-            double pct = _config.DamperStrength / 100.0;
-            byte coeff = (byte)Math.Clamp((int)Math.Round(pct * 15.0), 0, 15);
+            byte coeff = MapDamperStrength(damperStrengthPct);
             SafeWrite(t, Lg4ffReports.Damper(coeff, 0xFF));
         }
         else
         {
             SafeWrite(t, Lg4ffReports.DamperOff());
         }
+    }
+
+    private static (byte Slope, byte Clip) MapAutocenterStrength(int strengthPct)
+    {
+        double pct = strengthPct / 100.0;
+        byte slope = (byte)Math.Clamp((int)Math.Round(pct * 15.0), 0, 15);
+        byte clip = (byte)Math.Clamp((int)Math.Round(pct * 255.0), 0, 255);
+        return (slope, clip);
+    }
+
+    private static byte MapDamperStrength(int strengthPct)
+    {
+        double pct = strengthPct / 100.0;
+        return (byte)Math.Clamp((int)Math.Round(pct * 15.0), 0, 15);
+    }
+
+    // ---- Per-game profile auto-apply ----------------------------------------
+    //
+    // GameDetector polls in the background (its own timer thread) and raises
+    // GameActivated/GameDeactivated only on transitions. Both handlers are
+    // marshaled onto the UI thread via Dispatcher.Invoke (see the
+    // subscriptions in the constructor) before touching any UI element.
+
+    /// <summary>
+    /// Applies a detected game's profile to the wheel: rotation range, then
+    /// autocenter/damper via the same mapping the Settings tab uses. If the
+    /// wheel isn't connected, logs and does nothing further (no crash).
+    /// </summary>
+    private void OnGameActivated(GameProfile profile)
+    {
+        _activeGameProfile = profile;
+        RefreshGameProfilesUi();
+
+        if (_device.Transport is not { } t)
+        {
+            StatusText.Text = $"{profile.Name} detected — game running but wheel not connected.";
+            return;
+        }
+
+        SafeWrite(t, Lg4ffReports.SetRange(profile.RotationDeg));
+        ApplyAutocenterAndDamper(t, profile.AutocenterStrength, profile.DamperStrength);
+
+        StatusText.Text = $"{profile.Name} detected — applied {profile.RotationDeg}°, autocenter {profile.AutocenterStrength}%, damper {profile.DamperStrength}%";
+    }
+
+    /// <summary>
+    /// Reverts the wheel to the app's own Settings-tab values when a
+    /// detected game's process is no longer running.
+    /// </summary>
+    private void OnGameDeactivated(GameProfile profile)
+    {
+        _activeGameProfile = null;
+        RefreshGameProfilesUi();
+
+        if (_device.Transport is not { } t)
+        {
+            StatusText.Text = $"{profile.Name} closed — wheel not connected.";
+            return;
+        }
+
+        SafeWrite(t, Lg4ffReports.SetRange(_config.RotationDeg));
+        ApplyAutocenterAndDamper(t, _config.AutocenterStrength, _config.DamperStrength);
+
+        StatusText.Text = $"{profile.Name} closed — reverted to app settings ({_config.RotationDeg}°, autocenter {_config.AutocenterStrength}%, damper {_config.DamperStrength}%)";
+    }
+
+    private void AutoConnectOnStartupCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        _config.AutoConnectOnStartup = AutoConnectOnStartupCheckBox.IsChecked == true;
     }
 
     private void SaveConfigButton_Click(object sender, RoutedEventArgs e)
@@ -775,6 +900,7 @@ public partial class MainWindow : Window
         DeadzoneSlider.Value = _config.Deadzone * 100.0;
         AutocenterStrengthSlider.Value = _config.AutocenterStrength;
         DamperStrengthSlider.Value = _config.DamperStrength;
+        AutoConnectOnStartupCheckBox.IsChecked = _config.AutoConnectOnStartup;
 
         SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
         SteeringLeftCapturedLabel.Text = _config.Steering.Left.ToString("X4");
@@ -907,9 +1033,106 @@ public partial class MainWindow : Window
         catch (Exception ex) { StatusText.Text = $"Write failed: {ex.Message}"; }
     }
 
+    // ---- Profiles tab: per-game rotation/autocenter/damper CRUD -------------
+
+    private void RefreshGameProfilesUi()
+    {
+        if (ProfilesList is null) // constructor calls this before InitializeComponent finished wiring? guarded anyway
+            return;
+
+        ProfilesList.ItemsSource = null;
+        ProfilesList.ItemsSource = _gameProfiles;
+
+        ActiveProfileLabel.Text = _activeGameProfile is { } active
+            ? $"Active: {active.Name} ({active.RotationDeg}°, autocenter {active.AutocenterStrength}%, damper {active.DamperStrength}%)"
+            : "Active: none";
+    }
+
+    private void AddProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        var profile = new GameProfile("New Game", "processname", 900, 0, 0);
+        if (!ShowProfileEditor(profile, out GameProfile edited))
+            return;
+
+        _gameProfiles.Add(edited);
+        SaveGameProfiles();
+    }
+
+    private void EditProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProfilesList.SelectedItem is not GameProfile selected)
+        {
+            StatusText.Text = "Select a profile to edit first.";
+            return;
+        }
+
+        if (!ShowProfileEditor(selected, out GameProfile edited))
+            return;
+
+        int index = _gameProfiles.IndexOf(selected);
+        if (index >= 0)
+            _gameProfiles[index] = edited;
+
+        SaveGameProfiles();
+    }
+
+    private void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProfilesList.SelectedItem is not GameProfile selected)
+        {
+            StatusText.Text = "Select a profile to delete first.";
+            return;
+        }
+
+        _gameProfiles.Remove(selected);
+        SaveGameProfiles();
+    }
+
+    /// <summary>
+    /// Persists <see cref="_gameProfiles"/> and pushes the updated list into
+    /// the running <see cref="GameDetector"/> so edits (including deletions)
+    /// take effect on the next poll without restarting the app.
+    /// </summary>
+    private void SaveGameProfiles()
+    {
+        try
+        {
+            GameProfileStore.Save(_gameProfiles);
+            _gameDetector.UpdateProfiles(_gameProfiles);
+            StatusText.Text = $"Game profiles saved to {GameProfileStore.DefaultPath}";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Save game profiles failed: {ex.Message}";
+        }
+
+        RefreshGameProfilesUi();
+    }
+
+    /// <summary>
+    /// Shows a small modal dialog to edit a single <see cref="GameProfile"/>'s
+    /// fields. Returns true and sets <paramref name="edited"/> if the user
+    /// clicked OK with valid input; false (unchanged) if cancelled.
+    /// </summary>
+    private bool ShowProfileEditor(GameProfile source, out GameProfile edited)
+    {
+        var dialog = new GameProfileEditorWindow(source) { Owner = this };
+        bool? result = dialog.ShowDialog();
+        if (result == true)
+        {
+            edited = dialog.Result!;
+            return true;
+        }
+
+        edited = source;
+        return false;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _uiTimer.Stop();
+        _gameDetector.Stop();
+        _gameDetector.Dispose();
         _vjoyBridge.Stop();
         _device.Disconnect();
         base.OnClosed(e);

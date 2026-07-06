@@ -37,4 +37,13 @@ public sealed class DeviceConfig
     /// from older config JSON deserializes to 0 (default).
     /// </summary>
     public int DamperStrength { get; set; } = 0;
+
+    /// <summary>
+    /// When true, the app attempts to connect the G27 automatically on
+    /// startup so per-game profile detection can apply settings hands-off.
+    /// Missing from older config JSON deserializes to <c>true</c> (the
+    /// property initializer default), since System.Text.Json only overwrites
+    /// properties that are actually present in the JSON.
+    /// </summary>
+    public bool AutoConnectOnStartup { get; set; } = true;
 }
