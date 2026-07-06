@@ -37,12 +37,19 @@ public partial class MainWindow : Window
 
     private byte[]? _previousDisplayed;
 
+    // Calibration/settings config, and the latest parsed (but not yet
+    // calibrated) axis state, used to drive the calibration panel's live
+    // readouts and capture buttons.
+    private DeviceConfig _config = ConfigStore.Load();
+    private G27RawState? _latestParsedState;
+
     public MainWindow()
     {
         InitializeComponent();
 
         BuildRawBytePanel();
         BuildBitGrid();
+        ApplyConfigToUi();
 
         _device.InputReportReceived += OnInputReportReceived;
         _device.StatusChanged += (_, msg) => Dispatcher.Invoke(() => StatusText.Text = msg);
@@ -199,15 +206,33 @@ public partial class MainWindow : Window
 
         _previousDisplayed = raw;
 
-        if (raw.Length > 5)
+        if (raw.Length >= G27ReportParser.MinLength)
         {
-            double steer = SteeringScaling.ToCentered(raw[4], raw[5]);
+            G27RawState state = G27ReportParser.Parse(raw);
+            _latestParsedState = state;
+
+            double steer = _config.Steering.Normalize(state.Steering, _config.Deadzone);
+            double throttle = _config.Throttle.Normalize(state.Pedal0);
+            double brake = _config.Brake.Normalize(state.Pedal1);
+            double clutch = _config.Clutch.Normalize(state.Pedal2);
+
+            // Decoded panel bars, now driven by calibration instead of raw scaling.
             SteeringValueLabel.Text = steer.ToString("F3");
             SteeringBarFill.Width = (steer + 1.0) / 2.0 * BarMaxWidth;
+            Pedal1Fill.Width = throttle * BarMaxWidth;
+            Pedal2Fill.Width = brake * BarMaxWidth;
+            Pedal3Fill.Width = clutch * BarMaxWidth;
+
+            // Calibration panel live readouts.
+            SteeringLiveRawLabel.Text = state.Steering.ToString("X4");
+            SteeringNormalizedLabel.Text = steer.ToString("F3");
+            ThrottleLiveRawLabel.Text = state.Pedal0.ToString("X2");
+            ThrottleNormalizedLabel.Text = throttle.ToString("F3");
+            BrakeLiveRawLabel.Text = state.Pedal1.ToString("X2");
+            BrakeNormalizedLabel.Text = brake.ToString("F3");
+            ClutchLiveRawLabel.Text = state.Pedal2.ToString("X2");
+            ClutchNormalizedLabel.Text = clutch.ToString("F3");
         }
-        if (raw.Length > 6) Pedal1Fill.Width = PedalScaling.ToPressedFraction(raw[6]) * BarMaxWidth;
-        if (raw.Length > 7) Pedal2Fill.Width = PedalScaling.ToPressedFraction(raw[7]) * BarMaxWidth;
-        if (raw.Length > 8) Pedal3Fill.Width = PedalScaling.ToPressedFraction(raw[8]) * BarMaxWidth;
     }
 
     private static Color Lerp(Color a, Color b, double t)
@@ -233,6 +258,9 @@ public partial class MainWindow : Window
             _previousDisplayed = null;
             Array.Clear(_lastChangedUtc);
             Array.Clear(_changeCounts);
+
+            if (_device.Transport is { } transport)
+                SafeWrite(transport, Lg4ffReports.SetRange(_config.RotationDeg));
         }
         catch (Exception ex)
         {
@@ -324,6 +352,167 @@ public partial class MainWindow : Window
             SafeWrite(t, Lg4ffReports.Stop());
             SafeWrite(t, Lg4ffReports.ConstantForce(0x80));
         }
+    }
+
+    // ---- Calibration panel -------------------------------------------------
+
+    private void CaptureCenterButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Steering = _config.Steering with { Center = s.Steering };
+            SteeringCenterCapturedLabel.Text = s.Steering.ToString("X4");
+        }
+    }
+
+    private void CaptureLeftButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Steering = _config.Steering with { Left = s.Steering };
+            SteeringLeftCapturedLabel.Text = s.Steering.ToString("X4");
+        }
+    }
+
+    private void CaptureRightButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Steering = _config.Steering with { Right = s.Steering };
+            SteeringRightCapturedLabel.Text = s.Steering.ToString("X4");
+        }
+    }
+
+    private void CaptureThrottleRestButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Throttle = _config.Throttle with { Rest = s.Pedal0 };
+            ThrottleRestCapturedLabel.Text = s.Pedal0.ToString("X2");
+        }
+    }
+
+    private void CaptureThrottleFullButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Throttle = _config.Throttle with { Pressed = s.Pedal0 };
+            ThrottleFullCapturedLabel.Text = s.Pedal0.ToString("X2");
+        }
+    }
+
+    private void CaptureBrakeRestButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Brake = _config.Brake with { Rest = s.Pedal1 };
+            BrakeRestCapturedLabel.Text = s.Pedal1.ToString("X2");
+        }
+    }
+
+    private void CaptureBrakeFullButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Brake = _config.Brake with { Pressed = s.Pedal1 };
+            BrakeFullCapturedLabel.Text = s.Pedal1.ToString("X2");
+        }
+    }
+
+    private void CaptureClutchRestButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Clutch = _config.Clutch with { Rest = s.Pedal2 };
+            ClutchRestCapturedLabel.Text = s.Pedal2.ToString("X2");
+        }
+    }
+
+    private void CaptureClutchFullButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestParsedState is { } s)
+        {
+            _config.Clutch = _config.Clutch with { Pressed = s.Pedal2 };
+            ClutchFullCapturedLabel.Text = s.Pedal2.ToString("X2");
+        }
+    }
+
+    // ---- Settings panel -----------------------------------------------------
+
+    private void RotationSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        int deg = (int)Math.Round(e.NewValue);
+        RotationValueLabel.Text = deg.ToString();
+        _config.RotationDeg = deg;
+    }
+
+    private void ApplyRotationButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_device.Transport is { } t)
+            SafeWrite(t, Lg4ffReports.SetRange(_config.RotationDeg));
+        else
+            StatusText.Text = "Not connected — rotation will apply on next connect.";
+    }
+
+    private void MasterGainSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        MasterGainValueLabel.Text = $"{e.NewValue:F0}%";
+        _config.MasterGain = e.NewValue / 100.0;
+    }
+
+    private void DeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        DeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
+        _config.Deadzone = e.NewValue / 100.0;
+    }
+
+    private void SaveConfigButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ConfigStore.Save(_config);
+            StatusText.Text = $"Config saved to {ConfigStore.DefaultPath}";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Save config failed: {ex.Message}";
+        }
+    }
+
+    private void LoadConfigButton_Click(object sender, RoutedEventArgs e)
+    {
+        _config = ConfigStore.Load();
+        ApplyConfigToUi();
+        StatusText.Text = "Config loaded.";
+    }
+
+    private void ResetConfigButton_Click(object sender, RoutedEventArgs e)
+    {
+        _config = new DeviceConfig();
+        ApplyConfigToUi();
+        StatusText.Text = "Config reset to defaults.";
+    }
+
+    /// <summary>Pushes the current <see cref="_config"/> values into the settings/calibration controls.</summary>
+    private void ApplyConfigToUi()
+    {
+        RotationSlider.Value = _config.RotationDeg;
+        MasterGainSlider.Value = _config.MasterGain * 100.0;
+        DeadzoneSlider.Value = _config.Deadzone * 100.0;
+
+        SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
+        SteeringLeftCapturedLabel.Text = _config.Steering.Left.ToString("X4");
+        SteeringRightCapturedLabel.Text = _config.Steering.Right.ToString("X4");
+
+        ThrottleRestCapturedLabel.Text = _config.Throttle.Rest.ToString("X2");
+        ThrottleFullCapturedLabel.Text = _config.Throttle.Pressed.ToString("X2");
+        BrakeRestCapturedLabel.Text = _config.Brake.Rest.ToString("X2");
+        BrakeFullCapturedLabel.Text = _config.Brake.Pressed.ToString("X2");
+        ClutchRestCapturedLabel.Text = _config.Clutch.Rest.ToString("X2");
+        ClutchFullCapturedLabel.Text = _config.Clutch.Pressed.ToString("X2");
     }
 
     private void SafeWrite(IWheelTransport t, byte[] report)
