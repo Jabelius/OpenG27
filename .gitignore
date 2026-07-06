@@ -5,3 +5,9 @@ obj/
 backup-drivers/
 ffb-capture.log
 g27-input-capture.txt
+
+# Native shim build outputs (rebuild via src/LogiSdkShim/build.sh)
+src/LogiSdkShim/*.dll
+src/LogiSdkShim/*.lib
+src/LogiSdkShim/*.o
+src/LogiSdkShim/*.exe
