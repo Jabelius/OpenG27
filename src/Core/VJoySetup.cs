@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 
 namespace OpenG27FFB.Core;
@@ -25,8 +26,17 @@ public enum VJoySetupStatus
     Failed
 }
 
-/// <summary>Result of a <see cref="VJoySetup.RunSetupAsync"/> run.</summary>
-public sealed record SetupResult(bool Success, VJoySetupStatus Status, string Message);
+/// <summary>
+/// Result of a <see cref="VJoySetup.RunSetupAsync"/> run.
+/// </summary>
+/// <param name="RebootRequired">
+/// True when vJoy device 1 was (re)configured but <c>vJoyConfig -t -c 1</c>
+/// still reports the OLD configuration (no <c>-e</c> flag) because vJoyConfig
+/// changes only take effect after a Windows reboot. When this is true, force
+/// feedback is NOT yet active even though <see cref="Success"/> is true —
+/// callers must not claim "configured successfully" without qualification.
+/// </param>
+public sealed record SetupResult(bool Success, VJoySetupStatus Status, string Message, bool RebootRequired = false);
 
 /// <summary>
 /// Automates installing and configuring vJoy so the user never has to
@@ -115,6 +125,74 @@ public static class VJoySetup
 
         return directoryExists(InstallDir) || driverServiceRegistered();
     }
+
+    /// <summary>
+    /// Runs <c>vJoyConfig -t -c &lt;device&gt;</c> and returns the trimmed stdout
+    /// line describing the device's CURRENT (live) configuration, e.g.
+    /// <c>"vJoyConfig 1 -f -a X Y Z Rx -b 16 -e all"</c>. Returns null if
+    /// vJoyConfig.exe cannot be found or the process fails to run/produces no
+    /// output. Note vJoyConfig writes configuration changes that only take
+    /// effect after a reboot — this always reports the OLD live config until
+    /// then, which is exactly why <see cref="RunSetupAsync"/> re-queries this
+    /// after configuring instead of assuming success.
+    /// </summary>
+    public static string? QueryDeviceConfig(int device = 1)
+    {
+        string? configPath = FindVJoyConfigPath();
+        if (configPath is null)
+            return null;
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = configPath,
+                Arguments = $"-t -c {device}",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+
+            using var process = Process.Start(psi);
+            if (process is null)
+                return null;
+
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+
+            string trimmed = output.Trim();
+            return trimmed.Length == 0 ? null : trimmed;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Pure parser: does a <c>vJoyConfig -t -c &lt;n&gt;</c> output line indicate
+    /// force feedback is enabled? True only when the line contains a
+    /// standalone <c>-e</c> token (e.g. "-e all" or "-e 0 1 2") — matching is
+    /// token-based so flags like "-extra" don't false-positive.
+    /// </summary>
+    public static bool ConfigHasFfb(string? configLine)
+    {
+        if (string.IsNullOrWhiteSpace(configLine))
+            return false;
+
+        string[] tokens = configLine.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return tokens.Any(t => t == "-e");
+    }
+
+    /// <summary>
+    /// True when device <paramref name="device"/>'s CURRENT (live) config, as
+    /// reported by vJoyConfig, has force feedback enabled. Because vJoyConfig
+    /// changes require a reboot to take effect, this can be false immediately
+    /// after <see cref="RunSetupAsync"/> even though device 1 was just
+    /// configured with <c>-e all</c> — the reboot hasn't happened yet.
+    /// </summary>
+    public static bool IsDeviceFfbEnabled(int device = 1) => ConfigHasFfb(QueryDeviceConfig(device));
 
     private static bool DefaultDriverServiceRegistered()
     {
@@ -225,11 +303,25 @@ public static class VJoySetup
                 $"administrator: \"<vJoy install dir>\\x64\\vJoyConfig.exe\" {VJoyConfigArgs}");
         }
 
-        log.Report("vJoy installed and device 1 configured (force feedback + 4 axes + 16 buttons).");
+        VJoySetupStatus status = alreadyInstalled ? VJoySetupStatus.AlreadyReady : VJoySetupStatus.InstalledAndConfigured;
+
+        if (IsDeviceFfbEnabled(1))
+        {
+            log.Report("vJoy installed and device 1 configured (force feedback + 4 axes + 16 buttons).");
+            return new SetupResult(true, status, "vJoy installed and configured successfully.");
+        }
+
+        // vJoyConfig writes the new config, but it only takes effect after a
+        // reboot — the live device still reports the OLD config (no -e flag)
+        // right now, so force feedback is NOT actually active yet. Don't
+        // claim success without qualifying that.
+        log.Report("vJoy configuration was written, but force feedback is NOT active yet — a reboot is required " +
+                    "for vJoyConfig changes to take effect.");
         return new SetupResult(
             true,
-            alreadyInstalled ? VJoySetupStatus.AlreadyReady : VJoySetupStatus.InstalledAndConfigured,
-            "vJoy installed and configured successfully.");
+            status,
+            "vJoy configured — RESTART Windows to activate force feedback, then click 'Re-check vJoy'.",
+            RebootRequired: true);
     }
 
     private static async Task<string> DownloadInstallerAsync(IProgress<string> log, CancellationToken ct)

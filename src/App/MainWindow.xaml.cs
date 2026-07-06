@@ -793,6 +793,7 @@ public partial class MainWindow : Window
     private async void VJoySetupButton_Click(object sender, RoutedEventArgs e)
     {
         VJoySetupButton.IsEnabled = false;
+        VJoyRecheckButton.IsEnabled = false;
         VJoyLogText.Clear();
 
         var progress = new Progress<string>(line =>
@@ -805,6 +806,12 @@ public partial class MainWindow : Window
         {
             SetupResult result = await VJoySetup.RunSetupAsync(progress);
             VJoyLogText.AppendText(result.Message + Environment.NewLine);
+            if (result.RebootRequired)
+            {
+                VJoyLogText.AppendText(
+                    "vJoy configured — RESTART Windows to activate force feedback, then click 'Re-check vJoy'." +
+                    Environment.NewLine);
+            }
             VJoyLogText.ScrollToEnd();
         }
         catch (Exception ex)
@@ -817,12 +824,41 @@ public partial class MainWindow : Window
             RefreshVJoyStatus();
             RefreshBridgeStatus();
             VJoySetupButton.IsEnabled = true;
+            VJoyRecheckButton.IsEnabled = true;
         }
     }
 
+    private void VJoyRecheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshVJoyStatus();
+        RefreshBridgeStatus();
+    }
+
+    /// <summary>
+    /// Refreshes the vJoy status line, explicitly reporting whether force
+    /// feedback is actually active (as opposed to merely configured — a
+    /// pending reboot means the driver still reports the old, non-FFB
+    /// config). Safe to call before the device is installed/configured.
+    /// </summary>
     private void RefreshVJoyStatus()
     {
-        VJoyStatusLabel.Text = VJoySetup.IsInstalled() ? "vJoy: installed" : "vJoy: not installed";
+        if (!VJoySetup.IsInstalled())
+        {
+            VJoyStatusLabel.Text = "vJoy: not installed";
+            VJoyStatusLabel.Foreground = Brushes.Gray;
+            return;
+        }
+
+        if (VJoySetup.IsDeviceFfbEnabled())
+        {
+            VJoyStatusLabel.Text = "vJoy: installed · FFB ENABLED";
+            VJoyStatusLabel.Foreground = Brushes.Green;
+        }
+        else
+        {
+            VJoyStatusLabel.Text = "vJoy: installed · FFB not active — REBOOT required";
+            VJoyStatusLabel.Foreground = Brushes.DarkOrange;
+        }
     }
 
     // ---- Wreckfest bridge (input only) --------------------------------------

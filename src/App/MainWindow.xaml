@@ -204,7 +204,8 @@
                         <StackPanel Margin="6">
                             <TextBlock x:Name="VJoyStatusLabel" Text="vJoy: unknown" FontWeight="Bold" Margin="0,0,0,8"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <Button x:Name="VJoySetupButton" Content="Set up vJoy (one admin prompt)" Width="220" Click="VJoySetupButton_Click"/>
+                                <Button x:Name="VJoySetupButton" Content="Set up vJoy (one admin prompt)" Width="220" Margin="0,0,8,0" Click="VJoySetupButton_Click"/>
+                                <Button x:Name="VJoyRecheckButton" Content="Re-check vJoy" Width="140" Click="VJoyRecheckButton_Click"/>
                             </StackPanel>
                             <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
                                        Text="Downloads the Microsoft-attestation-signed vJoy 2.2.2.0 and configures a force-feedback device. One Windows admin prompt is required (kernel driver)."/>

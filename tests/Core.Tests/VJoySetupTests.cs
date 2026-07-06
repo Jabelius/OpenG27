@@ -125,4 +125,37 @@ public class VJoySetupTests
 
         Assert.False(result);
     }
+
+    // ---- ConfigHasFfb (pure parser of `vJoyConfig -t -c <n>` output) --------
+
+    [Theory]
+    [InlineData("vJoyConfig 1 -f -a X Y Z Rx -b 16 -e all", true)]
+    [InlineData("vJoyConfig 1 -f -a X Y Z Rx -b 16 -e 0 1 2", true)]
+    [InlineData("vJoyConfig 1 -f -a X Y Z Rx Ry Rz Sl0 Sl1 -b 8 -e all", true)]
+    public void ConfigHasFfb_true_when_line_has_a_standalone_e_token(string line, bool expected)
+    {
+        Assert.Equal(expected, VJoySetup.ConfigHasFfb(line));
+    }
+
+    [Fact]
+    public void ConfigHasFfb_false_for_the_default_line_ending_in_b_8_with_no_e_flag()
+    {
+        Assert.False(VJoySetup.ConfigHasFfb("vJoyConfig 1 -f -a X Y Z Rx Ry Rz Sl0 Sl1 -b 8"));
+    }
+
+    [Fact]
+    public void ConfigHasFfb_false_when_e_appears_only_as_part_of_another_token()
+    {
+        // "-e" must match as its own token, not as a substring of e.g. "-extra" or "type".
+        Assert.False(VJoySetup.ConfigHasFfb("vJoyConfig 1 -f -a X Y Z Rx -b 16 -extra foo"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ConfigHasFfb_false_for_null_or_empty(string? line)
+    {
+        Assert.False(VJoySetup.ConfigHasFfb(line));
+    }
 }
