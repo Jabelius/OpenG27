@@ -4,7 +4,6 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using OpenG27FFB.App.Logic;
 using OpenG27FFB.Core;
-using OpenG27FFB.VJoy;
 
 namespace OpenG27FFB.App;
 
@@ -18,7 +17,6 @@ public partial class MainWindow : Window
     private static readonly Color NormalColor = Color.FromRgb(0xE8, 0xE8, 0xE8);
 
     private readonly G27Device _device = new();
-    private readonly VJoyBridge _vjoyBridge = new();
     private readonly DispatcherTimer _uiTimer;
 
     // ---- Per-game profiles / auto-detection ------------------------------
@@ -91,12 +89,9 @@ public partial class MainWindow : Window
         BuildRawBytePanel();
         BuildBitGrid();
         ApplyConfigToUi();
-        RefreshVJoyStatus();
-        RefreshBridgeStatus();
         RefreshGameProfilesUi();
 
         _device.InputReportReceived += OnInputReportReceived;
-        _device.InputReportReceived += OnBridgeInputReportReceived;
         _device.StatusChanged += (_, msg) => Dispatcher.Invoke(() => StatusText.Text = msg);
         _device.ReadError += (_, ex) => Dispatcher.Invoke(() => StatusText.Text = $"Read loop stopped: {ex.Message}");
 
@@ -231,24 +226,6 @@ public partial class MainWindow : Window
             _lastReadUtc = DateTime.UtcNow;
         }
         Interlocked.Increment(ref _readCount);
-    }
-
-    /// <summary>
-    /// Runs on the G27Device background read thread (same as
-    /// <see cref="OnInputReportReceived"/>) — feeds every raw report
-    /// straight into the vJoy bridge when it is running, independent of the
-    /// ~30 Hz UI timer, so vJoy sees input at the wheel's native report rate.
-    /// No-op (and cheap) when the bridge isn't running.
-    /// </summary>
-    private void OnBridgeInputReportReceived(object? sender, byte[] report)
-    {
-        if (!_vjoyBridge.IsRunning)
-            return;
-        if (report.Length < G27ReportParser.MinLength)
-            return;
-
-        G27RawState state = G27ReportParser.Parse(report);
-        _vjoyBridge.Update(state, _config);
     }
 
     private void UiTimer_Tick(object? sender, EventArgs e)
@@ -915,119 +892,6 @@ public partial class MainWindow : Window
         ClutchFullCapturedLabel.Text = _config.Clutch.Pressed.ToString("X2");
     }
 
-    // ---- vJoy setup ------------------------------------------------------
-
-    private async void VJoySetupButton_Click(object sender, RoutedEventArgs e)
-    {
-        VJoySetupButton.IsEnabled = false;
-        VJoyRecheckButton.IsEnabled = false;
-        VJoyLogText.Clear();
-
-        var progress = new Progress<string>(line =>
-        {
-            VJoyLogText.AppendText(line + Environment.NewLine);
-            VJoyLogText.ScrollToEnd();
-        });
-
-        try
-        {
-            SetupResult result = await VJoySetup.RunSetupAsync(progress);
-            VJoyLogText.AppendText(result.Message + Environment.NewLine);
-            if (result.RebootRequired)
-            {
-                VJoyLogText.AppendText(
-                    "vJoy configured — RESTART Windows to activate force feedback, then click 'Re-check vJoy'." +
-                    Environment.NewLine);
-            }
-            VJoyLogText.ScrollToEnd();
-        }
-        catch (Exception ex)
-        {
-            VJoyLogText.AppendText($"Unexpected error: {ex.Message}" + Environment.NewLine);
-            VJoyLogText.ScrollToEnd();
-        }
-        finally
-        {
-            RefreshVJoyStatus();
-            RefreshBridgeStatus();
-            VJoySetupButton.IsEnabled = true;
-            VJoyRecheckButton.IsEnabled = true;
-        }
-    }
-
-    private void VJoyRecheckButton_Click(object sender, RoutedEventArgs e)
-    {
-        RefreshVJoyStatus();
-        RefreshBridgeStatus();
-    }
-
-    /// <summary>
-    /// Refreshes the vJoy status line, explicitly reporting whether force
-    /// feedback is actually active (as opposed to merely configured — a
-    /// pending reboot means the driver still reports the old, non-FFB
-    /// config). Safe to call before the device is installed/configured.
-    /// </summary>
-    private void RefreshVJoyStatus()
-    {
-        if (!VJoySetup.IsInstalled())
-        {
-            VJoyStatusLabel.Text = "vJoy: not installed";
-            VJoyStatusLabel.Foreground = Brushes.Gray;
-            return;
-        }
-
-        if (VJoySetup.IsDeviceFfbEnabled())
-        {
-            VJoyStatusLabel.Text = "vJoy: installed · FFB ENABLED";
-            VJoyStatusLabel.Foreground = Brushes.Green;
-        }
-        else
-        {
-            VJoyStatusLabel.Text = "vJoy: installed · FFB not active — REBOOT required";
-            VJoyStatusLabel.Foreground = Brushes.DarkOrange;
-        }
-    }
-
-    // ---- Wreckfest bridge (input only) --------------------------------------
-
-    private void BridgeToggleButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_vjoyBridge.IsRunning)
-        {
-            _vjoyBridge.Stop();
-            RefreshBridgeStatus();
-            return;
-        }
-
-        if (!_vjoyBridge.VJoyAvailable())
-        {
-            RefreshBridgeStatus();
-            StatusText.Text = "vJoy not available — run \"Set up vJoy\" first.";
-            return;
-        }
-
-        BridgeStartResult result = _vjoyBridge.Start();
-        BridgeStatusLabel.Text = result.Message;
-        if (!result.Success)
-            StatusText.Text = result.Message;
-
-        RefreshBridgeStatus();
-    }
-
-    /// <summary>
-    /// Refreshes the bridge status line/toggle button label/enabled state.
-    /// Called at startup, after every toggle, and after "Set up vJoy"
-    /// completes (vJoy may have just become available).
-    /// </summary>
-    private void RefreshBridgeStatus()
-    {
-        bool available = _vjoyBridge.VJoyAvailable();
-
-        BridgeStatusLabel.Text = _vjoyBridge.DescribeAvailability();
-        BridgeToggleButton.Content = _vjoyBridge.IsRunning ? "Stop Wreckfest Bridge" : "Start Wreckfest Bridge";
-        BridgeToggleButton.IsEnabled = _vjoyBridge.IsRunning || available;
-    }
-
     private void SafeWrite(IWheelTransport t, byte[] report)
     {
         try { t.Write(report); }
@@ -1134,7 +998,6 @@ public partial class MainWindow : Window
         _uiTimer.Stop();
         _gameDetector.Stop();
         _gameDetector.Dispose();
-        _vjoyBridge.Stop();
         _device.Disconnect();
         base.OnClosed(e);
     }

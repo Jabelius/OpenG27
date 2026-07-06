@@ -8,7 +8,6 @@
     <Nullable>enable</Nullable>
     <RootNamespace>OpenG27FFB.App</RootNamespace>
     <AssemblyName>OpenG27FFB.App</AssemblyName>
-    <!-- Required so the native x64 vJoyInterface.dll (see src/VJoy) loads correctly. -->
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
 
@@ -18,7 +17,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.csproj" />
-    <ProjectReference Include="..\VJoy\VJoy.csproj" />
   </ItemGroup>
 
 </Project>

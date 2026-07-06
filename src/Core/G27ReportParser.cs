@@ -18,8 +18,8 @@ namespace OpenG27FFB.Core;
 /// Best-effort raw button/gear bitmask, packed little-endian starting at
 /// <see cref="G27ReportParser.ButtonsStartIndex"/> (bit 0 = LSB of that
 /// byte). The exact bit-to-physical-button mapping has not been reverse
-/// engineered yet — this is a placeholder good enough to forward "some bit
-/// changed" into vJoy buttons until a hardware-verified mapping lands.
+/// engineered yet — this is a placeholder good enough to signal "some bit
+/// changed" until a hardware-verified mapping lands.
 /// Defaults to 0 for reports shorter than <see cref="G27ReportParser.ButtonsStartIndex"/> + 1 bytes.
 /// </param>
 public readonly record struct G27RawState(ushort Steering, byte Pedal0, byte Pedal1, byte Pedal2, ulong Buttons = 0)

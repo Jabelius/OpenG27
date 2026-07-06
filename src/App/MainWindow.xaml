@@ -201,31 +201,6 @@
                             </StackPanel>
                         </StackPanel>
                     </GroupBox>
-
-                    <GroupBox Header="vJoy" Margin="0,0,0,8">
-                        <StackPanel Margin="6">
-                            <TextBlock x:Name="VJoyStatusLabel" Text="vJoy: unknown" FontWeight="Bold" Margin="0,0,0,8"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <Button x:Name="VJoySetupButton" Content="Set up vJoy (one admin prompt)" Width="220" Margin="0,0,8,0" Click="VJoySetupButton_Click"/>
-                                <Button x:Name="VJoyRecheckButton" Content="Re-check vJoy" Width="140" Click="VJoyRecheckButton_Click"/>
-                            </StackPanel>
-                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
-                                       Text="Downloads the Microsoft-attestation-signed vJoy 2.2.2.0 and configures a force-feedback device. One Windows admin prompt is required (kernel driver)."/>
-                            <TextBox x:Name="VJoyLogText" Height="120" IsReadOnly="True" TextWrapping="Wrap"
-                                     VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" Background="#F5F5F5"/>
-                        </StackPanel>
-                    </GroupBox>
-
-                    <GroupBox Header="Wreckfest Bridge (input only)" Margin="0,0,0,8">
-                        <StackPanel Margin="6">
-                            <TextBlock x:Name="BridgeStatusLabel" Text="vJoy: unknown" FontWeight="Bold" Margin="0,0,0,8"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <Button x:Name="BridgeToggleButton" Content="Start Wreckfest Bridge" Width="220" Click="BridgeToggleButton_Click"/>
-                            </StackPanel>
-                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray"
-                                       Text="Mirrors the G27's calibrated steering/pedals into vJoy device 1 so Wreckfest (or any DirectInput game) reads a clean virtual wheel. Point the game's controller settings at the vJoy device. Force feedback is not part of this bridge yet."/>
-                        </StackPanel>
-                    </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

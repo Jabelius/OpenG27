@@ -2,8 +2,8 @@ namespace OpenG27FFB.Core;
 
 /// <summary>
 /// A pluggable producer of force frames for <see cref="FfbEngine"/> to consume
-/// each tick. Concrete sources (e.g. a future vJoy DirectInput bridge) decode
-/// game/effect state into a normalized <see cref="ForceFrame"/>.
+/// each tick. Concrete sources decode game/effect state into a normalized
+/// <see cref="ForceFrame"/>.
 /// </summary>
 /// <remarks>
 /// The plan's original signature is <c>void Start(Profile p)</c>, but

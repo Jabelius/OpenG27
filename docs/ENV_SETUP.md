@@ -34,6 +34,7 @@ WingMan still present. Removing WingMan is required only to enable Memory Integr
 
 ## Prerequisite for later phases
 
-Install **vJoy 2.2.2.0+ (attestation-signed)** — the only kernel component
-OpenG27FFB depends on, and it is HVCI-compatible. Needed for the Wreckfest
-(DirectInput) path, not for the PoC.
+_Formerly this section asked you to install vJoy for the Wreckfest
+(DirectInput) path. vJoy has been removed from the codebase in favor of
+HIDMaestro (see `libs/hidmaestro/README.md`), which needs no kernel driver
+install. No manual prerequisite is required for that path anymore._
