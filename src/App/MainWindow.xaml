@@ -162,7 +162,8 @@
             <!-- Settings tab: rotation, gain, deadzone, config persistence -->
             <TabItem Header="Settings">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <GroupBox Header="SETTINGS" Margin="4">
+                    <StackPanel Margin="4">
+                    <GroupBox Header="SETTINGS" Margin="0,0,0,8">
                         <StackPanel Margin="6">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Rotation° (40..900):" Width="200" VerticalAlignment="Center"/>
@@ -198,6 +199,20 @@
                             </StackPanel>
                         </StackPanel>
                     </GroupBox>
+
+                    <GroupBox Header="vJoy" Margin="0,0,0,8">
+                        <StackPanel Margin="6">
+                            <TextBlock x:Name="VJoyStatusLabel" Text="vJoy: unknown" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Button x:Name="VJoySetupButton" Content="Set up vJoy (one admin prompt)" Width="220" Click="VJoySetupButton_Click"/>
+                            </StackPanel>
+                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
+                                       Text="Downloads the Microsoft-attestation-signed vJoy 2.2.2.0 and configures a force-feedback device. One Windows admin prompt is required (kernel driver)."/>
+                            <TextBox x:Name="VJoyLogText" Height="120" IsReadOnly="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" Background="#F5F5F5"/>
+                        </StackPanel>
+                    </GroupBox>
+                    </StackPanel>
                 </ScrollViewer>
             </TabItem>
         </TabControl>

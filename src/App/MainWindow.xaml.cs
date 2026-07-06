@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         BuildRawBytePanel();
         BuildBitGrid();
         ApplyConfigToUi();
+        RefreshVJoyStatus();
 
         _device.InputReportReceived += OnInputReportReceived;
         _device.StatusChanged += (_, msg) => Dispatcher.Invoke(() => StatusText.Text = msg);
@@ -763,6 +764,42 @@ public partial class MainWindow : Window
         BrakeFullCapturedLabel.Text = _config.Brake.Pressed.ToString("X2");
         ClutchRestCapturedLabel.Text = _config.Clutch.Rest.ToString("X2");
         ClutchFullCapturedLabel.Text = _config.Clutch.Pressed.ToString("X2");
+    }
+
+    // ---- vJoy setup ------------------------------------------------------
+
+    private async void VJoySetupButton_Click(object sender, RoutedEventArgs e)
+    {
+        VJoySetupButton.IsEnabled = false;
+        VJoyLogText.Clear();
+
+        var progress = new Progress<string>(line =>
+        {
+            VJoyLogText.AppendText(line + Environment.NewLine);
+            VJoyLogText.ScrollToEnd();
+        });
+
+        try
+        {
+            SetupResult result = await VJoySetup.RunSetupAsync(progress);
+            VJoyLogText.AppendText(result.Message + Environment.NewLine);
+            VJoyLogText.ScrollToEnd();
+        }
+        catch (Exception ex)
+        {
+            VJoyLogText.AppendText($"Unexpected error: {ex.Message}" + Environment.NewLine);
+            VJoyLogText.ScrollToEnd();
+        }
+        finally
+        {
+            RefreshVJoyStatus();
+            VJoySetupButton.IsEnabled = true;
+        }
+    }
+
+    private void RefreshVJoyStatus()
+    {
+        VJoyStatusLabel.Text = VJoySetup.IsInstalled() ? "vJoy: installed" : "vJoy: not installed";
     }
 
     private void SafeWrite(IWheelTransport t, byte[] report)
