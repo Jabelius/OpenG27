@@ -1,0 +1,88 @@
+using OpenG27FFB.Core;
+using Xunit;
+
+namespace Core.Tests;
+
+public class ConfigStoreTests : IDisposable
+{
+    private readonly string _tempPath;
+
+    public ConfigStoreTests()
+    {
+        _tempPath = Path.Combine(Path.GetTempPath(), $"OpenG27FFB.Tests.{Guid.NewGuid():N}", "config.json");
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(_tempPath);
+            if (dir is not null && Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+        catch
+        {
+            // best effort cleanup
+        }
+    }
+
+    [Fact]
+    public void Load_returns_defaults_when_file_missing()
+    {
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(900, config.RotationDeg);
+        Assert.Equal(1.0, config.MasterGain, 3);
+        Assert.Equal(0.02, config.Deadzone, 3);
+    }
+
+    [Fact]
+    public void Load_returns_defaults_when_file_is_corrupt()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{ not valid json ][");
+
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(900, config.RotationDeg);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_all_fields()
+    {
+        var original = new DeviceConfig
+        {
+            Steering = new AxisCalibration(Left: 0x1234, Center: 0x8001, Right: 0xEDCB),
+            Throttle = new PedalCalibration(Rest: 0xFE, Pressed: 0x01),
+            Brake = new PedalCalibration(Rest: 0xFD, Pressed: 0x02),
+            Clutch = new PedalCalibration(Rest: 0xFC, Pressed: 0x03),
+            RotationDeg = 540,
+            MasterGain = 1.25,
+            Deadzone = 0.07,
+        };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(original.Steering.Left, loaded.Steering.Left);
+        Assert.Equal(original.Steering.Center, loaded.Steering.Center);
+        Assert.Equal(original.Steering.Right, loaded.Steering.Right);
+        Assert.Equal(original.Throttle.Rest, loaded.Throttle.Rest);
+        Assert.Equal(original.Throttle.Pressed, loaded.Throttle.Pressed);
+        Assert.Equal(original.Brake.Rest, loaded.Brake.Rest);
+        Assert.Equal(original.Clutch.Pressed, loaded.Clutch.Pressed);
+        Assert.Equal(original.RotationDeg, loaded.RotationDeg);
+        Assert.Equal(original.MasterGain, loaded.MasterGain, 3);
+        Assert.Equal(original.Deadzone, loaded.Deadzone, 3);
+    }
+
+    [Fact]
+    public void Save_creates_directory_if_missing()
+    {
+        Assert.False(File.Exists(_tempPath));
+
+        ConfigStore.Save(new DeviceConfig(), _tempPath);
+
+        Assert.True(File.Exists(_tempPath));
+    }
+}
