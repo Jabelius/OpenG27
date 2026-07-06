@@ -104,6 +104,35 @@ public class FfbEngineTests
     }
 
     [Fact]
+    public void Stop_converges_to_center_even_with_a_realistic_small_slew()
+    {
+        // Regression test: with a single SetForce(0)+Tick() (the old Stop()
+        // implementation), a realistic small slew leaves residual torque
+        // because the loop thread has already exited and nothing pumps the
+        // remaining ramp steps. Stop() must fully converge to center itself.
+        var transport = new FakeWheelTransport();
+        var wheelOutput = new WheelOutput(
+            transport,
+            new WheelOutputOptions(MaxSlewPerTick: 0.05, WatchdogMs: 1000),
+            () => 0);
+        var engine = new FfbEngine(wheelOutput);
+        var source = new FakeFfbSource(new ForceFrame(Constant: 1.0, Spring: 0, Damper: 0, Transient: 0));
+        engine.SetSource(source);
+
+        // Pump enough iterations to build force well past the 0.05 slew step
+        // (25 * 0.05 = 1.25, clamped to full deflection of 1.0).
+        for (int i = 0; i < 25; i++)
+        {
+            engine.PumpOnce();
+        }
+        Assert.NotEqual((byte)0x80, transport.Writes[^1][2]);
+
+        engine.Stop();
+
+        Assert.Equal((byte)0x80, transport.Writes[^1][2]);
+    }
+
+    [Fact]
     public void Start_and_Stop_on_the_real_thread_run_without_throwing_and_end_centered()
     {
         var transport = new FakeWheelTransport();

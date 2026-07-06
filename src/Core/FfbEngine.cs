@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace OpenG27FFB.Core;
 
 /// <summary>
@@ -13,9 +15,13 @@ public sealed class FfbEngine
     private const int TickIntervalMs = 1000 / TargetHz; // ~6ms
 
     private readonly WheelOutput _wheelOutput;
-    private IFfbSource? _source;
+    private volatile IFfbSource? _source;
     private Thread? _thread;
-    private volatile bool _running;
+
+    // 0 = stopped, 1 = running. Interlocked.CompareExchange makes the
+    // check-then-set in Start() atomic, so a second concurrent Start() call
+    // can never race its way into spinning up a duplicate loop thread.
+    private int _runningFlag;
 
     /// <summary>Overall gain applied to every resolved frame; 1.0 = unity.</summary>
     public double MasterGain { get; set; } = 1.0;
@@ -33,13 +39,13 @@ public sealed class FfbEngine
     /// </summary>
     public void Start()
     {
-        if (_running)
+        if (Interlocked.CompareExchange(ref _runningFlag, 1, 0) != 0)
         {
+            // Already running -- no-op.
             return;
         }
 
         _source?.Start();
-        _running = true;
         _thread = new Thread(RunLoop)
         {
             IsBackground = true,
@@ -51,25 +57,37 @@ public sealed class FfbEngine
 
     /// <summary>
     /// Halts the run loop and joins its thread (if one is running), stops the
-    /// source, then forces the wheel back to center so it never ends a session
-    /// applying torque -- even if <see cref="Start"/> was never called.
+    /// source, then panics the wheel output (stop effects + guaranteed-converge
+    /// ramp to center) so it never ends a session applying torque -- even if
+    /// <see cref="Start"/> was never called, and even under a realistic small
+    /// slew rate where a single SetForce(0) call could not have zeroed it.
     /// </summary>
     public void Stop()
     {
-        _running = false;
+        Interlocked.Exchange(ref _runningFlag, 0);
         _thread?.Join();
         _thread = null;
         _source?.Stop();
-        _wheelOutput.SetForce(0.0);
-        _wheelOutput.Tick();
+        _wheelOutput.Panic();
     }
 
     private void RunLoop()
     {
-        while (_running)
+        // Default Windows timer resolution (~15.6ms) would throttle
+        // Thread.Sleep(TickIntervalMs) to ~64Hz instead of the targeted
+        // ~150Hz. Raise it for the lifetime of this loop thread only.
+        _ = NativeMethods.timeBeginPeriod(1);
+        try
         {
-            PumpOnce();
-            Thread.Sleep(TickIntervalMs);
+            while (Volatile.Read(ref _runningFlag) == 1)
+            {
+                PumpOnce();
+                Thread.Sleep(TickIntervalMs);
+            }
+        }
+        finally
+        {
+            _ = NativeMethods.timeEndPeriod(1);
         }
     }
 
@@ -81,12 +99,22 @@ public sealed class FfbEngine
     /// </summary>
     internal void PumpOnce()
     {
-        if (_source is not null && _source.TryGetFrame(out var frame))
+        var source = _source;
+        if (source is not null && source.TryGetFrame(out var frame))
         {
             double torque = ForceMixer.Resolve(frame, MasterGain);
             _wheelOutput.SetForce(torque);
         }
 
         _wheelOutput.Tick();
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("winmm.dll", ExactSpelling = true)]
+        public static extern uint timeBeginPeriod(uint uPeriod);
+
+        [DllImport("winmm.dll", ExactSpelling = true)]
+        public static extern uint timeEndPeriod(uint uPeriod);
     }
 }
