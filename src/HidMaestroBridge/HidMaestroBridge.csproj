@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Phase A HIDMaestro bridge: feeds the REAL G27's calibrated input into a
+    virtual "Logitech G27" created via HIDMaestro (so games read the wheel),
+    and logs every force-feedback packet the game sends to the virtual
+    device (so Phase B can translate it back to the real wheel).
+
+    Phase A intentionally does NOT send any force feedback to the real G27 —
+    see Program.cs for the full data-flow description.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>OpenG27FFB.HidMaestroBridge</RootNamespace>
+    <AssemblyName>HidMaestroBridge</AssemblyName>
+    <!-- HIDMaestro.Core's public surface is annotated [SupportedOSPlatform
+         ("windows10.0.26100.0")]; this app only ever runs on Windows (it
+         manipulates a UMDF2 virtual HID device and a real HID device), so
+         the platform guard is always satisfied at runtime and CA1416 is
+         just noise here (same suppression as HidMaestroPoc). -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      HIDMaestro.Core.dll is vendored (not a NuGet package - none is
+      published) from the prebuilt v1.3.17 release ZIP; see
+      libs\hidmaestro\README.md and libs\hidmaestro\LICENSE (MIT).
+    -->
+    <Reference Include="HIDMaestro.Core">
+      <HintPath>..\..\libs\hidmaestro\HIDMaestro.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\Core.csproj" />
+  </ItemGroup>
+
+</Project>
