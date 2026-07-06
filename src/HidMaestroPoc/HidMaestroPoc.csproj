@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Proof-of-concept console app validating the HIDMaestro (v1.3.17) integration
+    path for OpenG27FFB: create a virtual Logitech G27 (VID 0x046D / PID 0xC29B)
+    in pure user mode and observe HID PID 1.0 force-feedback packets that games
+    send to it via the OutputReceived event.
+
+    This is intentionally NOT wired to the real G27 / Lg4ffReports yet - that is
+    the next phase, once the FFB event shape has been validated against a real
+    game. See src/HidMaestroPoc/Program.cs for details.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>OpenG27FFB.HidMaestroPoc</RootNamespace>
+    <AssemblyName>HidMaestroPoc</AssemblyName>
+    <!-- HIDMaestro.Core's public surface is annotated [SupportedOSPlatform
+         ("windows10.0.26100.0")]; since this whole app only ever runs on
+         Windows (it manipulates a UMDF2 virtual HID device), the platform
+         guard is always satisfied at runtime and CA1416 is just noise here. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      HIDMaestro.Core.dll is vendored (not a NuGet package - none is published)
+      from the prebuilt v1.3.17 release ZIP:
+      https://github.com/hifihedgehog/HIDMaestro/releases/download/v1.3.17/HIDMaestro-v1.3.17.zip
+      See libs\hidmaestro\README.md and libs\hidmaestro\LICENSE (MIT).
+    -->
+    <Reference Include="HIDMaestro.Core">
+      <HintPath>..\..\libs\hidmaestro\HIDMaestro.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
