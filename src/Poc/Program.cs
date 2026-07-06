@@ -11,6 +11,45 @@ using HidSharp;
 const int VID = 0x046D;
 const int PID = 0xC29B;
 
+// --- Dev tool: range test — set a tight range vs full range so the user can
+//     feel whether the lg4ff SetRange soft-lock actually works on this wheel. ---
+if (args.Length > 0 && args[0] == "range")
+{
+    var rd = DeviceList.Local.GetHidDevices(VID, PID)
+        .OrderByDescending(d => Safe(() => d.GetMaxOutputReportLength())).FirstOrDefault();
+    if (rd is null || !rd.TryOpen(out HidStream rs))
+    { Console.WriteLine("Could not open G27 for output (close Wreckfest and our app first)."); return; }
+    using (rs)
+    {
+        int len = rd.GetMaxOutputReportLength();
+        void Cmd(params byte[] c7){ var b=new byte[len]; Array.Copy(c7,0,b,1,Math.Min(c7.Length,len-1)); rs.Write(b); }
+
+        Console.WriteLine("Native mode switch...");
+        Cmd(0xF8, 0x09, 0x04, 0x01, 0x00, 0x00, 0x00);
+        Thread.Sleep(3000);
+    }
+    // reopen after reset
+    var rd2 = DeviceList.Local.GetHidDevices(VID, PID)
+        .OrderByDescending(d => Safe(() => d.GetMaxOutputReportLength())).FirstOrDefault();
+    if (rd2 is null || !rd2.TryOpen(out HidStream rs2)) { Console.WriteLine("Reopen failed."); return; }
+    using (rs2)
+    {
+        int len = rd2.GetMaxOutputReportLength();
+        void Cmd(params byte[] c7){ var b=new byte[len]; Array.Copy(c7,0,b,1,Math.Min(c7.Length,len-1)); rs2.Write(b); }
+
+        Console.WriteLine("Setting range to 200 deg — turn the wheel, it should hit a soft stop MUCH sooner (about a quarter turn each way). ~8s...");
+        Cmd(0xF8, 0x81, 200 & 0xFF, (200 >> 8) & 0xFF, 0, 0, 0);  // 200 -> 0xC8,0x00
+        Thread.Sleep(8000);
+
+        Console.WriteLine("Setting range to 900 deg — now it should turn much further (nearly 2.5 turns lock-to-lock). ~8s...");
+        Cmd(0xF8, 0x81, 900 & 0xFF, (900 >> 8) & 0xFF, 0, 0, 0);  // 900 -> 0x84,0x03
+        Thread.Sleep(8000);
+
+        Console.WriteLine("RANGE TEST DONE: did the soft-stop distance clearly change between 200 and 900?");
+    }
+    return;
+}
+
 // --- Dev tool: list all G27 HID collections (path, input length, usage) ---
 if (args.Length > 0 && args[0] == "list")
 {

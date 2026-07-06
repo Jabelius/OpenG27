@@ -3,3 +3,5 @@ obj/
 .vs/
 *.user
 backup-drivers/
+ffb-capture.log
+g27-input-capture.txt

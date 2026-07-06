@@ -21,6 +21,14 @@ public sealed class G27Device : IDisposable
     public const int Vid = 0x046D;
     public const int Pid = 0xC29B;
 
+    /// <summary>
+    /// PID the G27 enumerates as in its default "Driving Force GT"
+    /// compatibility mode (before the native-mode switch promotes it to
+    /// <see cref="Pid"/> = 0xC29B). The wheel powers on in this mode, so
+    /// Connect must find it here too and send the native switch.
+    /// </summary>
+    public const int PidCompat = 0xC294;
+
     private HidStream? _stream;
     private Thread? _readThread;
     private volatile bool _running;
@@ -44,11 +52,16 @@ public sealed class G27Device : IDisposable
     {
         Disconnect();
 
+        // Find the wheel whether it is in native mode (0xC29B) or in the
+        // default "Driving Force GT" compatibility mode (0xC294) — sending the
+        // native switch below promotes a C294 device to C29B (and is harmless
+        // if it is already C29B).
         var initial = DeviceList.Local.GetHidDevices(Vid, Pid)
+            .Concat(DeviceList.Local.GetHidDevices(Vid, PidCompat))
             .OrderByDescending(d => SafeLen(() => d.GetMaxOutputReportLength()))
             .FirstOrDefault();
         if (initial is null)
-            throw new InvalidOperationException("G27 not found (VID_046D/PID_C29B). Check it is plugged in.");
+            throw new InvalidOperationException("G27 not found (VID_046D/PID_C29B or compat C294). Check it is plugged in.");
 
         if (!initial.TryOpen(out HidStream tempStream))
             throw new InvalidOperationException("Could not open G27 (device may be held exclusively by another process/driver).");
