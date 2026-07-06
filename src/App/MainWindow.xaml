@@ -95,14 +95,14 @@
             <GroupBox Grid.Row="4" Header="CALIBRATION" Margin="0,8,0,8">
                 <StackPanel Margin="6">
                     <TextBlock x:Name="CalibrationHintLabel" Margin="0,0,0,8" TextWrapping="Wrap"
-                               Text="Click 'Calibrate Steering' or 'Calibrate Pedals' to run a timed auto-range wizard: follow the on-screen prompt and just move the control through its full range — no need to hold anything while clicking a button."/>
+                               Text="Click 'Calibrate Steering' or 'Calibrate Pedals' to start a self-paced wizard — there are no timers. Follow the on-screen step instructions, take as long as you need, and click the step's button (Set Center / Set Rest, then Done) when you're ready to advance."/>
 
                     <!-- Wizard status bar -->
                     <Border BorderBrush="DodgerBlue" BorderThickness="1" Padding="8" Margin="0,0,0,10" Background="AliceBlue">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Wizard:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBlock x:Name="CalibrationStatusLabel" Text="Idle." FontSize="16" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap" Width="480"/>
-                            <TextBlock x:Name="CalibrationCountdownLabel" Text="" FontSize="24" FontWeight="Bold" Foreground="DodgerBlue" VerticalAlignment="Center" Width="70" HorizontalAlignment="Right"/>
+                            <TextBlock x:Name="CalibrationStepLabel" Text="" FontSize="14" FontWeight="Bold" Foreground="DodgerBlue" VerticalAlignment="Center" Width="90" HorizontalAlignment="Right"/>
                             <Button x:Name="CalibrationCancelButton" Content="Cancel" Width="90" IsEnabled="False" Click="CalibrationCancelButton_Click" Margin="12,0,0,0"/>
                         </StackPanel>
                     </Border>
@@ -117,6 +117,8 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button x:Name="CalibrateSteeringButton" Content="Calibrate Steering" Width="140" Click="CalibrateSteeringButton_Click" Margin="0,0,14,0"/>
+                        <Button x:Name="SteeringSetCenterButton" Content="Set Center" Width="120" Click="SteeringSetCenterButton_Click" Margin="0,0,14,0" Visibility="Collapsed"/>
+                        <Button x:Name="SteeringDoneButton" Content="Done" Width="90" Click="SteeringDoneButton_Click" Margin="0,0,14,0" Visibility="Collapsed"/>
                         <TextBlock Text="Center:" Width="50" VerticalAlignment="Center"/>
                         <TextBlock x:Name="SteeringCenterCapturedLabel" Text="-" Width="60" VerticalAlignment="Center"/>
                         <TextBlock Text="Left:" Width="40" VerticalAlignment="Center"/>
@@ -140,6 +142,8 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="CalibratePedalsButton" Content="Calibrate Pedals" Width="140" Click="CalibratePedalsButton_Click" Margin="0,0,14,0"/>
+                        <Button x:Name="PedalsSetRestButton" Content="Set Rest" Width="120" Click="PedalsSetRestButton_Click" Margin="0,0,14,0" Visibility="Collapsed"/>
+                        <Button x:Name="PedalsDoneButton" Content="Done" Width="90" Click="PedalsDoneButton_Click" Margin="0,0,14,0" Visibility="Collapsed"/>
                         <TextBlock Text="Thr rest/full:" Width="80" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ThrottleRestCapturedLabel" Text="-" Width="35" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ThrottleFullCapturedLabel" Text="-" Width="45" VerticalAlignment="Center"/>
