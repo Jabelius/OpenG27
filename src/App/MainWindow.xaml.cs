@@ -263,6 +263,7 @@ public partial class MainWindow : Window
 
     private void ForceSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
         int pct = (int)Math.Round(e.NewValue);
         ForceValueLabel.Text = pct.ToString();
         if (_device.Transport is { } t)
@@ -286,6 +287,7 @@ public partial class MainWindow : Window
 
     private void SpringStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
         SpringStrengthLabel.Text = ((int)Math.Round(e.NewValue)).ToString();
         if (SpringToggle.IsChecked == true)
             ApplySpring();
