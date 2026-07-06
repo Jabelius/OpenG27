@@ -68,10 +68,14 @@ public static class VJoySetup
     };
 
     /// <summary>
-    /// Arguments configuring vJoy device 1 with force feedback, 4 axes
-    /// (steering/throttle/brake/clutch), and 16 buttons.
+    /// Arguments configuring vJoy device 1 with 4 axes
+    /// (steering/throttle/brake/clutch), 16 buttons, and force-feedback
+    /// enabled. Note: <c>-f</c> means "force (re)create the device"; the flag
+    /// that actually enables force feedback is <c>-e all</c> (enable all FFB
+    /// effects) — without it the device is a plain non-FFB controller and
+    /// games that require a force-feedback wheel will ignore it.
     /// </summary>
-    public const string VJoyConfigArgs = "1 -f -a X Y Z Rx -b 16";
+    public const string VJoyConfigArgs = "1 -f -a X Y Z Rx -b 16 -e all";
 
     /// <summary>
     /// Returns the first path in <paramref name="candidates"/> for which

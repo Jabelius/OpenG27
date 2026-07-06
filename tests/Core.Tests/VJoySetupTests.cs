@@ -35,7 +35,9 @@ public class VJoySetupTests
     [Fact]
     public void VJoyConfigArgs_configures_device_1_with_ffb_four_axes_and_16_buttons()
     {
-        Assert.Equal("1 -f -a X Y Z Rx -b 16", VJoySetup.VJoyConfigArgs);
+        // -f = force (re)create; -e all = enable force feedback (the flag that
+        // actually makes the device an FFB wheel).
+        Assert.Equal("1 -f -a X Y Z Rx -b 16 -e all", VJoySetup.VJoyConfigArgs);
     }
 
     [Fact]
