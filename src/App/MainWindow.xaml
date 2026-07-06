@@ -192,6 +192,12 @@
                                 <TextBlock x:Name="DamperStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
                             <TextBlock Text="Set to 0 for sim games that provide their own force feedback." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Pedal sensitivity (0.5..3.0):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="PedalSensitivitySlider" Minimum="0.5" Maximum="3.0" Value="1.0" Width="300" TickFrequency="0.1" ValueChanged="PedalSensitivitySlider_ValueChanged"/>
+                                <TextBlock x:Name="PedalSensitivityValueLabel" Text="1.00" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="Higher = softer/less sensitive (more travel needed for full output) — use this to fix G27 pedals that hit 100% too early. 1.0 = linear/unchanged." FontStyle="Italic" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,10"/>
                             <CheckBox x:Name="AutoConnectOnStartupCheckBox" Content="Auto-connect on startup" Margin="0,0,0,10"
                                       Checked="AutoConnectOnStartupCheckBox_Changed" Unchecked="AutoConnectOnStartupCheckBox_Changed"/>
                             <StackPanel Orientation="Horizontal">

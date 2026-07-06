@@ -511,9 +511,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        _config.Throttle = _config.Throttle with { Rest = (int)Math.Round(_pedalRestAveragers[0].Mean) };
-        _config.Brake = _config.Brake with { Rest = (int)Math.Round(_pedalRestAveragers[1].Mean) };
-        _config.Clutch = _config.Clutch with { Rest = (int)Math.Round(_pedalRestAveragers[2].Mean) };
+        (_config.Throttle, _config.Brake, _config.Clutch) = PedalCalibrationCapture.BuildRestFromCapture(
+            _config.Throttle, _pedalRestAveragers[0],
+            _config.Brake, _pedalRestAveragers[1],
+            _config.Clutch, _pedalRestAveragers[2]);
 
         ThrottleRestCapturedLabel.Text = _config.Throttle.Rest.ToString("X2");
         BrakeRestCapturedLabel.Text = _config.Brake.Rest.ToString("X2");
@@ -535,9 +536,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        _config.Throttle = _config.Throttle with { Pressed = FarthestFromRest(_pedalRangeTrackers[0], _config.Throttle.Rest) };
-        _config.Brake = _config.Brake with { Pressed = FarthestFromRest(_pedalRangeTrackers[1], _config.Brake.Rest) };
-        _config.Clutch = _config.Clutch with { Pressed = FarthestFromRest(_pedalRangeTrackers[2], _config.Clutch.Rest) };
+        (_config.Throttle, _config.Brake, _config.Clutch) = PedalCalibrationCapture.BuildFromCapture(
+            _config.Throttle, _pedalRangeTrackers[0],
+            _config.Brake, _pedalRangeTrackers[1],
+            _config.Clutch, _pedalRangeTrackers[2]);
 
         CompleteWizard("Pedal calibration complete.");
     }
@@ -643,19 +645,10 @@ public partial class MainWindow : Window
             for (int i = 0; i < 3; i++)
                 _pedalRangeTrackers[i].Add(raws[i]);
 
-            ThrottleFullCapturedLabel.Text = FarthestFromRest(_pedalRangeTrackers[0], _config.Throttle.Rest).ToString("X2");
-            BrakeFullCapturedLabel.Text = FarthestFromRest(_pedalRangeTrackers[1], _config.Brake.Rest).ToString("X2");
-            ClutchFullCapturedLabel.Text = FarthestFromRest(_pedalRangeTrackers[2], _config.Clutch.Rest).ToString("X2");
+            ThrottleFullCapturedLabel.Text = PedalCalibrationCapture.FarthestFromRest(_pedalRangeTrackers[0], _config.Throttle.Rest).ToString("X2");
+            BrakeFullCapturedLabel.Text = PedalCalibrationCapture.FarthestFromRest(_pedalRangeTrackers[1], _config.Brake.Rest).ToString("X2");
+            ClutchFullCapturedLabel.Text = PedalCalibrationCapture.FarthestFromRest(_pedalRangeTrackers[2], _config.Clutch.Rest).ToString("X2");
         }
-    }
-
-    /// <summary>Of a tracked min/max range, returns whichever endpoint is furthest from <paramref name="rest"/> — the "fully pressed" extreme regardless of the pedal's raw polarity.</summary>
-    private static int FarthestFromRest(RangeTracker tracker, int rest)
-    {
-        if (!tracker.HasData) return rest;
-        int distMin = Math.Abs(tracker.Min - rest);
-        int distMax = Math.Abs(tracker.Max - rest);
-        return distMax >= distMin ? tracker.Max : tracker.Min;
     }
 
     private void CompleteWizard(string message)
@@ -724,6 +717,24 @@ public partial class MainWindow : Window
         DamperStrengthValueLabel.Text = $"{pct}%";
         _config.DamperStrength = pct;
         ApplyPersistentFfbSettings();
+    }
+
+    /// <summary>
+    /// One global "Pedal sensitivity" slider drives all three pedals'
+    /// <see cref="PedalCalibration.Sensitivity"/> gamma exponent — the fix
+    /// for G27 pedals that reach full electrical signal with only moderate
+    /// physical travel. Applied live via <see cref="PedalCalibration.Normalize"/>
+    /// (no separate wiring needed in the bridge/Monitor), and persisted on
+    /// Save Config like every other setting.
+    /// </summary>
+    private void PedalSensitivitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        double sensitivity = e.NewValue;
+        PedalSensitivityValueLabel.Text = sensitivity.ToString("F2");
+        _config.Throttle = _config.Throttle with { Sensitivity = sensitivity };
+        _config.Brake = _config.Brake with { Sensitivity = sensitivity };
+        _config.Clutch = _config.Clutch with { Sensitivity = sensitivity };
     }
 
     /// <summary>
@@ -878,6 +889,7 @@ public partial class MainWindow : Window
         DeadzoneSlider.Value = _config.Deadzone * 100.0;
         AutocenterStrengthSlider.Value = _config.AutocenterStrength;
         DamperStrengthSlider.Value = _config.DamperStrength;
+        PedalSensitivitySlider.Value = _config.Throttle.Sensitivity;
         AutoConnectOnStartupCheckBox.IsChecked = _config.AutoConnectOnStartup;
 
         SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
