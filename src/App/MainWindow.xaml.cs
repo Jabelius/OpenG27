@@ -31,8 +31,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _persistDebounceTimer;
 
     // Tracks what has actually been pushed to the wheel (as opposed to what
-    // is merely configured in _config), so the Monitor tab's "currently
-    // applied" readout stays correct even while a per-game profile override
+    // is merely configured in _config), so the sticky "currently applied"
+    // readout stays correct even while a per-game profile override
     // is active. Gain has no wheel-side HID command (it only scales the FFB
     // test panel's constant-force output), so it is read straight from
     // _config instead of tracked separately.
@@ -331,15 +331,16 @@ public partial class MainWindow : Window
 
         LastReadAgoLabel.Text = $"last read {(now - lastRead).TotalMilliseconds:F0} ms ago";
 
-        var changed = ByteChangeTracker.GetChangedIndices(_previousDisplayed, raw);
-        HashSet<int>? changedSet = changed.Count > 0 ? new HashSet<int>(changed) : null;
+        // ≤12 indices, so a direct list membership check is cheaper than
+        // allocating a HashSet every ~30 Hz tick.
+        IReadOnlyList<int> changed = ByteChangeTracker.GetChangedIndices(_previousDisplayed, raw);
 
         for (int i = 0; i < ReportLength; i++)
         {
             byte value = i < raw.Length ? raw[i] : (byte)0;
             _byteHexLabels[i].Text = value.ToString("X2");
 
-            if (changedSet is not null && changedSet.Contains(i))
+            if (changed.Contains(i))
             {
                 _lastChangedUtc[i] = now;
                 _changeCounts[i]++;
@@ -1299,7 +1300,7 @@ public partial class MainWindow : Window
         ApplyPersistentFfbSettings(); // no-op if disconnected
     }
 
-    /// <summary>Compact WF2 telemetry status shown on the Monitor tab — reflects whatever the active profile is doing.</summary>
+    /// <summary>Compact WF2 telemetry status shown on the Profiles tab — reflects whatever the active profile is doing.</summary>
     private void UpdateTelemetryStatusReadout(Wf2Telemetry data, bool have, bool fresh, long packetCount, long mainCount)
     {
         GameProfile? profile = _activeGameProfile;
@@ -1338,7 +1339,7 @@ public partial class MainWindow : Window
     /// <see cref="PedalCalibration.Sensitivity"/> gamma exponent — the fix
     /// for G27 pedals that reach full electrical signal with only moderate
     /// physical travel. Applied live via <see cref="PedalCalibration.Normalize"/>
-    /// (no separate wiring needed in the bridge/Monitor — both read
+    /// (no separate wiring needed — the Monitor/Calibration readouts read
     /// <see cref="_config"/> fresh every UI tick) and now auto-persisted
     /// (debounced) instead of requiring a manual Save Config click.
     /// </summary>
@@ -1800,7 +1801,7 @@ public partial class MainWindow : Window
         RefreshAppliedSettingsReadout();
     }
 
-    /// <summary>Compact "currently applied to the wheel" readout shown on the Monitor tab.</summary>
+    /// <summary>Compact "currently applied to the wheel" readout shown in the sticky bar above the tabs.</summary>
     private void RefreshAppliedSettingsReadout()
     {
         AppliedSettingsLabel.Text =
