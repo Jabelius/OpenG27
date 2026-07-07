@@ -364,6 +364,38 @@
                     </GroupBox>
                 </ScrollViewer>
             </TabItem>
+
+            <!-- About / credits -->
+            <TabItem Header="About">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" MaxWidth="640" HorizontalAlignment="Left">
+                        <TextBlock Text="OpenG27" FontSize="26" FontWeight="Bold"/>
+                        <TextBlock Text="v1.0.0" Foreground="Gray" Margin="0,0,0,12"/>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"
+                                   Text="User-mode control panel and force feedback for the Logitech G27 on Windows 11 — with Memory Integrity on and no Logitech driver installed. Live wheel settings, per-game profiles, and Wreckfest 2 telemetry-driven force feedback, RPM shift-LEDs and per-car steering range."/>
+
+                        <TextBlock Margin="0,0,0,4">
+                            <Run Text="Created by " /><Run Text="Jabelius" FontWeight="Bold"/>
+                        </TextBlock>
+                        <TextBlock Margin="0,0,0,12">
+                            <Hyperlink NavigateUri="https://github.com/Jabelius" RequestNavigate="Hyperlink_RequestNavigate">github.com/Jabelius</Hyperlink>
+                        </TextBlock>
+
+                        <TextBlock Margin="0,0,0,12">
+                            <Run Text="Project: "/><Hyperlink NavigateUri="https://github.com/Jabelius/OpenG27" RequestNavigate="Hyperlink_RequestNavigate">github.com/Jabelius/OpenG27</Hyperlink>
+                        </TextBlock>
+
+                        <TextBlock Text="Credits" FontWeight="Bold" Margin="0,8,0,4"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="Gray">
+                            <Run Text="• Force-feedback protocol referenced from the "/><Hyperlink NavigateUri="https://github.com/berarma/new-lg4ff" RequestNavigate="Hyperlink_RequestNavigate">berarma/new-lg4ff</Hyperlink><Run Text=" Linux driver (lg4ff)."/><LineBreak/>
+                            <Run Text="• USB HID I/O via "/><Hyperlink NavigateUri="https://www.zer7.com/software/hidsharp" RequestNavigate="Hyperlink_RequestNavigate">HidSharp</Hyperlink><Run Text="."/><LineBreak/>
+                            <Run Text="• Wreckfest 2 telemetry format by Bugbear Entertainment."/>
+                        </TextBlock>
+
+                        <TextBlock Text="MIT License" Foreground="Gray" Margin="0,12,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
     </Grid>
 </Window>

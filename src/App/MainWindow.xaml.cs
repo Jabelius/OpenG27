@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using OpenG27.App.Logic;
@@ -1479,6 +1481,14 @@ public partial class MainWindow : Window
     /// requirement without needing per-control status labels.
     /// </summary>
     private void ShowLiveApplied(string message) => LiveApplyStatusLabel.Text = $"{message} ✓";
+
+    /// <summary>Opens an About-tab hyperlink in the default browser.</summary>
+    private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) { StatusText.Text = $"Couldn't open link: {ex.Message}"; }
+        e.Handled = true;
+    }
 
     // --- Editable value boxes ---------------------------------------------
     // Each settings slider has a companion TextBox (its Tag bound to the
