@@ -277,10 +277,15 @@
                         </StackPanel>
                     </GroupBox>
 
-                    <GroupBox Header="RPM / SHIFT LEDS (MANUAL TEST)" Margin="0,0,0,8">
+                    <GroupBox Header="RPM / SHIFT LEDS" Margin="0,0,0,8">
                         <StackPanel Margin="6">
                             <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
-                                       Text="Manual test control for the G27's 5-LED rev/shift-light bar — nothing currently feeds live RPM telemetry into this (no game/WF2 data source is wired up), so use this slider just to verify the LEDs respond. Lights cumulatively, matching the wheel's own convention (1/3/7/15/31 LEDs lit at 25/50/75/90/100%)."/>
+                                       Text="Drives the G27's 5-LED rev/shift-light bar. 'Manual' uses the slider below (a static test value). Pick an axis (Throttle/Brake/Clutch/Steering) to have the LEDs follow that input live — so the bar works as e.g. a throttle meter even in games that don't drive the LEDs themselves. Lights cumulatively, matching the wheel's own convention (1/3/7/15/31 LEDs lit at 25/50/75/90/100%)."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="LED source:" Width="200" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="RpmLedSourceCombo" Width="120" SelectionChanged="RpmLedSourceCombo_SelectionChanged"/>
+                                <TextBlock Text="(Steering uses absolute value — center = off, full lock = all lit)" FontStyle="Italic" Foreground="Gray" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="RPM % (0..100, manual):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="RpmLedSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="5" ValueChanged="RpmLedSlider_ValueChanged"/>

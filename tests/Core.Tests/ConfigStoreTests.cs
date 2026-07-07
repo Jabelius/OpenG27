@@ -171,6 +171,18 @@ public class ConfigStoreTests : IDisposable
 
         Assert.Equal(0, config.FrictionStrength);
         Assert.Equal(0, config.RpmLedPercent);
+        Assert.Equal(RpmLedSource.Manual, config.RpmLedSource);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_RpmLedSource()
+    {
+        var original = new DeviceConfig { RpmLedSource = RpmLedSource.Throttle };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(RpmLedSource.Throttle, loaded.RpmLedSource);
     }
 
     [Fact]

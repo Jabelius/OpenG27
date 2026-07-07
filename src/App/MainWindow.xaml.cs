@@ -42,6 +42,11 @@ public partial class MainWindow : Window
     private int _appliedFrictionStrength;
     private int _appliedRpmLedPercent;
 
+    // Last LED bitmask actually written to the wheel, so the axis-driven LED
+    // loop (see UiTimer_Tick) only sends a HID report when the bar level
+    // changes rather than every ~30 Hz tick. -1 = "unknown", forces the next write.
+    private int _lastLedMask = -1;
+
     // ---- Per-game profiles / auto-detection ------------------------------
     private List<GameProfile> _gameProfiles = GameProfileStore.Load();
     private readonly GameDetector _gameDetector;
@@ -354,6 +359,20 @@ public partial class MainWindow : Window
             BrakeNormalizedLabel.Text = brake.ToString("F3");
             ClutchLiveRawLabel.Text = clutchRaw.ToString("X2");
             ClutchNormalizedLabel.Text = clutch.ToString("F3");
+
+            // Axis-driven rev LEDs: when the LED source is an input (not Manual),
+            // map that input's live value onto the LED bar so the wheel's lights
+            // work as a meter even in games that don't drive the LEDs. Steering
+            // uses its absolute deflection (center = off, full lock = all lit).
+            if (_config.RpmLedSource != RpmLedSource.Manual)
+                ApplyAxisLeds(_config.RpmLedSource switch
+                {
+                    RpmLedSource.Throttle => throttle,
+                    RpmLedSource.Brake => brake,
+                    RpmLedSource.Clutch => clutch,
+                    RpmLedSource.Steering => Math.Abs(steer),
+                    _ => 0.0
+                });
         }
 
         if (_activeWizard != WizardKind.None && state is { } wizardState)
@@ -910,6 +929,71 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Chooses what drives the rev-LED bar: Manual (the slider) or a live input
+    /// axis. Switching to an axis hands LED updates to <see cref="UiTimer_Tick"/>;
+    /// switching back to Manual re-applies the slider value immediately.
+    /// </summary>
+    private void RpmLedSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized) return; // fires during XAML load / ApplyConfigToUi before elements exist
+        if (RpmLedSourceCombo.SelectedItem is not RpmLedSource source) return;
+
+        _config.RpmLedSource = source;
+        _lastLedMask = -1; // force the next LED write regardless of prior state
+        UpdateRpmLedManualEnabled();
+
+        if (source == RpmLedSource.Manual)
+        {
+            // Restore the manual test value to the wheel; axis modes stop updating.
+            int pct = _config.RpmLedPercent;
+            if (_device.Transport is { } t)
+            {
+                SafeWrite(t, Lg4ffReports.SetLeds(Lg4ffReports.LedBarForPercent(pct)));
+                _appliedRpmLedPercent = pct;
+                RefreshAppliedSettingsReadout();
+            }
+            ShowLiveApplied("LED source: Manual");
+        }
+        else
+        {
+            // Live axis modes take effect on the next UiTimer_Tick from input.
+            ShowLiveApplied($"LED source: {source}");
+        }
+
+        SchedulePersist();
+    }
+
+    /// <summary>Manual LED controls are only usable in Manual mode; in axis mode the value box becomes a live read-only meter.</summary>
+    private void UpdateRpmLedManualEnabled()
+    {
+        bool manual = _config.RpmLedSource == RpmLedSource.Manual;
+        RpmLedSlider.IsEnabled = manual;
+        RpmLedAllOffButton.IsEnabled = manual;
+        RpmLedValueLabel.IsReadOnly = !manual;
+    }
+
+    /// <summary>
+    /// Maps a normalized input value (0..1) onto the rev-LED bar for the
+    /// axis-driven LED source. Updates the value box as a live meter and only
+    /// sends a HID report when the discrete bar level actually changes (guarded
+    /// by <see cref="_lastLedMask"/>), so it won't spam the wheel every tick.
+    /// </summary>
+    private void ApplyAxisLeds(double value01)
+    {
+        int pct = (int)Math.Round(Math.Clamp(value01, 0.0, 1.0) * 100);
+        RpmLedValueLabel.Text = $"{pct}%";
+
+        if (_device.Transport is not { } t) return;
+        byte mask = Lg4ffReports.LedBarForPercent(pct);
+        if (mask == _lastLedMask) return;
+
+        SafeWrite(t, Lg4ffReports.SetLeds(mask));
+        _lastLedMask = mask;
+        _appliedRpmLedPercent = pct;
+        RefreshAppliedSettingsReadout();
+    }
+
+    /// <summary>
     /// One global "Pedal sensitivity" slider drives all three pedals'
     /// <see cref="PedalCalibration.Sensitivity"/> gamma exponent — the fix
     /// for G27 pedals that reach full electrical signal with only moderate
@@ -965,6 +1049,8 @@ public partial class MainWindow : Window
         ThrottleChannelCombo.ItemsSource = channels;
         BrakeChannelCombo.ItemsSource = channels;
         ClutchChannelCombo.ItemsSource = channels;
+
+        RpmLedSourceCombo.ItemsSource = Enum.GetValues<RpmLedSource>();
     }
 
     /// <summary>
@@ -1307,6 +1393,9 @@ public partial class MainWindow : Window
         BrakeChannelCombo.SelectedItem = _config.PedalRoles.Brake;
         ClutchChannelCombo.SelectedItem = _config.PedalRoles.Clutch;
         RefreshPedalChannelLabels();
+
+        RpmLedSourceCombo.SelectedItem = _config.RpmLedSource;
+        UpdateRpmLedManualEnabled();
 
         // What we'll (re-)push to the wheel on next connect; kept in sync
         // with actual wheel writes afterwards by every live-apply handler.

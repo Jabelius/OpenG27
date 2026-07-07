@@ -74,4 +74,13 @@ public sealed class DeviceConfig
     /// config JSON deserializes to 0 (default, all LEDs off).
     /// </summary>
     public int RpmLedPercent { get; set; } = 0;
+
+    /// <summary>
+    /// What drives the rev-LED bar. <see cref="RpmLedSource.Manual"/> (default)
+    /// uses <see cref="RpmLedPercent"/>; an axis source maps that input's live
+    /// normalized value onto the LEDs every UI tick, so the bar works as e.g. a
+    /// throttle meter in games that don't control the LEDs. Missing from older
+    /// config JSON deserializes to <see cref="RpmLedSource.Manual"/>.
+    /// </summary>
+    public RpmLedSource RpmLedSource { get; set; } = RpmLedSource.Manual;
 }
