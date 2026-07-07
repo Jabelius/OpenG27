@@ -25,16 +25,16 @@ public enum PedalChannel
 /// (e.g. throttle and clutch come out swapped on their particular unit) can
 /// correct the assignment themselves from the Settings tab, without any code
 /// change. Defaults match the hardware-confirmed mapping validated live via
-/// the Monitor tab: Throttle=idx8, Brake=idx7, Clutch=idx6 — the same default
+/// the Monitor tab: Throttle=idx6, Brake=idx7, Clutch=idx8 — the same default
 /// the fixed <see cref="G27RawState.Throttle"/>/<see cref="G27RawState.Brake"/>/
 /// <see cref="G27RawState.Clutch"/> accessors encode, for any consumer that
 /// wants the hardware default without going through this remap.
 /// </summary>
 public sealed class PedalRoleMapping
 {
-    public PedalChannel Throttle { get; set; } = PedalChannel.Idx8;
+    public PedalChannel Throttle { get; set; } = PedalChannel.Idx6;
     public PedalChannel Brake { get; set; } = PedalChannel.Idx7;
-    public PedalChannel Clutch { get; set; } = PedalChannel.Idx6;
+    public PedalChannel Clutch { get; set; } = PedalChannel.Idx8;
 }
 
 /// <summary>Reads a <see cref="G27RawState"/>'s raw pedal byte for a given physical channel.</summary>

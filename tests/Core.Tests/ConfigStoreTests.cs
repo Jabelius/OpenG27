@@ -90,9 +90,9 @@ public class ConfigStoreTests : IDisposable
 
         DeviceConfig config = ConfigStore.Load(_tempPath);
 
-        Assert.Equal(PedalChannel.Idx8, config.PedalRoles.Throttle);
+        Assert.Equal(PedalChannel.Idx6, config.PedalRoles.Throttle);
         Assert.Equal(PedalChannel.Idx7, config.PedalRoles.Brake);
-        Assert.Equal(PedalChannel.Idx6, config.PedalRoles.Clutch);
+        Assert.Equal(PedalChannel.Idx8, config.PedalRoles.Clutch);
     }
 
     [Fact]

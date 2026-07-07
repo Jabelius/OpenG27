@@ -4,9 +4,9 @@ namespace OpenG27.Core;
 /// Raw (uncalibrated) values decoded straight from a G27 input report, per
 /// the confirmed mapping validated on hardware via the live monitor:
 /// idx4/idx5 = steering (16-bit little-endian, rest/center approx 0x8000),
-/// idx6/idx7/idx8 = clutch/brake/throttle pedal bytes (rest approx 0xFF,
+/// idx6/idx7/idx8 = throttle/brake/clutch pedal bytes (rest approx 0xFF,
 /// fully pressed approx 0x00 — inverted), hardware-confirmed via the live
-/// monitor: idx6=clutch, idx7=brake, idx8=throttle. See
+/// monitor: idx6=throttle, idx7=brake, idx8=clutch. See
 /// <see cref="G27RawState.Throttle"/>/<see cref="G27RawState.Brake"/>/
 /// <see cref="G27RawState.Clutch"/> for the semantic accessors; the raw
 /// Pedal0/Pedal1/Pedal2 fields keep their original idx6/idx7/idx8 meaning
@@ -25,13 +25,13 @@ namespace OpenG27.Core;
 public readonly record struct G27RawState(ushort Steering, byte Pedal0, byte Pedal1, byte Pedal2, ulong Buttons = 0)
 {
     // Hardware-confirmed pedal byte order (verified live via the diagnostic
-    // Monitor): idx6/idx7/idx8 are CLUTCH/BRAKE/THROTTLE, NOT
-    // throttle/brake/clutch as the raw field names/order might suggest.
-    // Consumers should use these semantic properties instead of Pedal0/1/2
-    // directly. Pedal0/1/2 are kept as-is (raw indices) for compatibility.
-    public byte Throttle => Pedal2;  // idx8 (hardware-confirmed)
+    // Monitor — pressing the rightmost/accelerator pedal moves idx6): idx6/
+    // idx7/idx8 are THROTTLE/BRAKE/CLUTCH. Consumers should use these semantic
+    // properties instead of Pedal0/1/2 directly. Pedal0/1/2 are kept as-is
+    // (raw indices) for compatibility.
+    public byte Throttle => Pedal0;  // idx6 (hardware-confirmed: rightmost pedal)
     public byte Brake => Pedal1;     // idx7
-    public byte Clutch => Pedal0;    // idx6
+    public byte Clutch => Pedal2;    // idx8
 }
 
 /// <summary>

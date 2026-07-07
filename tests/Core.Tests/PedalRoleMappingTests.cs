@@ -10,9 +10,9 @@ public class PedalRoleMappingTests
     {
         var mapping = new PedalRoleMapping();
 
-        Assert.Equal(PedalChannel.Idx8, mapping.Throttle);
+        Assert.Equal(PedalChannel.Idx6, mapping.Throttle);
         Assert.Equal(PedalChannel.Idx7, mapping.Brake);
-        Assert.Equal(PedalChannel.Idx6, mapping.Clutch);
+        Assert.Equal(PedalChannel.Idx8, mapping.Clutch);
     }
 
     [Fact]

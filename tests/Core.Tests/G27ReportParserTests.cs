@@ -42,14 +42,14 @@ public class G27ReportParserTests
     }
 
     [Fact]
-    public void Semantic_pedal_properties_use_hardware_confirmed_order_idx6_clutch_idx7_brake_idx8_throttle()
+    public void Semantic_pedal_properties_use_hardware_confirmed_order_idx6_throttle_idx7_brake_idx8_clutch()
     {
-        // Hardware-confirmed via the live monitor: idx6=Clutch, idx7=Brake, idx8=Throttle.
+        // Hardware-confirmed via the live monitor: idx6=Throttle, idx7=Brake, idx8=Clutch.
         var state = new G27RawState(Steering: 0x8000, Pedal0: 0xAA, Pedal1: 0xBB, Pedal2: 0xCC);
 
-        Assert.Equal(0xAA, state.Clutch);
+        Assert.Equal(0xAA, state.Throttle);
         Assert.Equal(0xBB, state.Brake);
-        Assert.Equal(0xCC, state.Throttle);
+        Assert.Equal(0xCC, state.Clutch);
     }
 
     [Fact]
