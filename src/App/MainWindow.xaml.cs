@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -971,6 +973,76 @@ public partial class MainWindow : Window
     /// requirement without needing per-control status labels.
     /// </summary>
     private void ShowLiveApplied(string message) => LiveApplyStatusLabel.Text = $"{message} ✓";
+
+    // --- Editable value boxes ---------------------------------------------
+    // Each settings slider has a companion TextBox (its Tag bound to the
+    // slider) so a user can type an exact value (e.g. 360°) instead of only
+    // dragging. Committing sets slider.Value, which fires the slider's own
+    // ValueChanged handler — the single source of truth for live-apply,
+    // persistence, and re-formatting the box text.
+
+    /// <summary>Selects all text when a value box gains focus so typing replaces it cleanly.</summary>
+    private void ValueBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox tb) tb.SelectAll();
+    }
+
+    /// <summary>Enter commits the typed value and drops focus (which re-syncs the display).</summary>
+    private void ValueBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && sender is TextBox tb)
+        {
+            CommitValueBox(tb);
+            // Move focus off the box so a second Enter doesn't re-commit; also
+            // gives clear visual feedback that the value was accepted.
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Focus-loss commits whatever is currently typed.</summary>
+    private void ValueBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox tb) CommitValueBox(tb);
+    }
+
+    /// <summary>
+    /// Parses the box text (tolerating a trailing unit like "%"), clamps it to
+    /// the linked slider's range, and applies it. Setting <c>slider.Value</c>
+    /// runs the slider's ValueChanged handler, which live-applies + persists +
+    /// reformats the text. We always re-sync the text afterwards so an invalid
+    /// or unchanged entry snaps back to the authoritative value.
+    /// </summary>
+    private void CommitValueBox(TextBox tb)
+    {
+        if (tb.Tag is not Slider slider) return;
+
+        string raw = tb.Text ?? string.Empty;
+        var cleaned = new string(raw.Where(c => char.IsDigit(c) || c is '.' or ',' or '-').ToArray())
+            .Replace(',', '.');
+
+        if (double.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out double v))
+            slider.Value = Math.Clamp(v, slider.Minimum, slider.Maximum);
+
+        // Re-sync unconditionally: covers a failed parse and the case where the
+        // value was unchanged (so ValueChanged didn't fire to reformat the box).
+        tb.Text = FormatSliderValue(slider);
+    }
+
+    /// <summary>
+    /// Formats a slider's current value exactly as its ValueChanged handler
+    /// does, so a typed-in value re-displays consistently. Rotation is a bare
+    /// integer, pedal sensitivity is two decimals, everything else is an
+    /// integer percent.
+    /// </summary>
+    private string FormatSliderValue(Slider slider)
+    {
+        if (ReferenceEquals(slider, RotationSlider))
+            return ((int)Math.Round(slider.Value)).ToString();
+        if (ReferenceEquals(slider, PedalSensitivitySlider))
+            return slider.Value.ToString("F2", CultureInfo.InvariantCulture);
+        return $"{(int)Math.Round(slider.Value)}%";
+    }
 
     /// <summary>Restarts the debounce window; the pending save fires <see cref="PersistDebounceTimer_Tick"/> once changes settle.</summary>
     private void SchedulePersist()

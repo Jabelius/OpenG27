@@ -191,39 +191,39 @@
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Rotation° (40..900):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="RotationSlider" Minimum="40" Maximum="900" Value="900" Width="300" TickFrequency="20" ValueChanged="RotationSlider_ValueChanged"/>
-                                <TextBlock x:Name="RotationValueLabel" Text="900" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="RotationValueLabel" Text="900" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=RotationSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                                 <Button x:Name="ApplyRotationButton" Content="Apply" Width="90" Margin="12,0,0,0" Click="ApplyRotationButton_Click"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Master Gain (0..150%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="MasterGainSlider" Minimum="0" Maximum="150" Value="100" Width="300" TickFrequency="10" ValueChanged="MasterGainSlider_ValueChanged"/>
-                                <TextBlock x:Name="MasterGainValueLabel" Text="100%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="MasterGainValueLabel" Text="100%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=MasterGainSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                                 <TextBlock Text="Deadzone (0..20%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="DeadzoneSlider" Minimum="0" Maximum="20" Value="2" Width="300" TickFrequency="1" ValueChanged="DeadzoneSlider_ValueChanged"/>
-                                <TextBlock x:Name="DeadzoneValueLabel" Text="2%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="DeadzoneValueLabel" Text="2%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=DeadzoneSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Autocenter (spring) (0..100%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="AutocenterStrengthSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="10" ValueChanged="AutocenterStrengthSlider_ValueChanged"/>
-                                <TextBlock x:Name="AutocenterStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="AutocenterStrengthValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=AutocenterStrengthSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Damper (0..100%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="DamperStrengthSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="10" ValueChanged="DamperStrengthSlider_ValueChanged"/>
-                                <TextBlock x:Name="DamperStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="DamperStrengthValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=DamperStrengthSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Friction (0..100%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="FrictionStrengthSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="10" ValueChanged="FrictionStrengthSlider_ValueChanged"/>
-                                <TextBlock x:Name="FrictionStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="FrictionStrengthValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=FrictionStrengthSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <TextBlock Text="Set autocenter/damper/friction to 0 for sim games that provide their own force feedback." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,10"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Pedal sensitivity (0.5..3.0):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="PedalSensitivitySlider" Minimum="0.5" Maximum="3.0" Value="1.0" Width="300" TickFrequency="0.1" ValueChanged="PedalSensitivitySlider_ValueChanged"/>
-                                <TextBlock x:Name="PedalSensitivityValueLabel" Text="1.00" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="PedalSensitivityValueLabel" Text="1.00" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=PedalSensitivitySlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <TextBlock Text="Higher = softer/less sensitive (more travel needed for full output) — use this to fix G27 pedals that hit 100% too early. 1.0 = linear/unchanged." FontStyle="Italic" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,10"/>
                             <CheckBox x:Name="AutoConnectOnStartupCheckBox" Content="Auto-connect on startup" Margin="0,0,0,10"
@@ -262,17 +262,17 @@
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Throttle deadzone (0..20%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="ThrottleDeadzoneSlider" Minimum="0" Maximum="20" Value="0" Width="300" TickFrequency="1" ValueChanged="ThrottleDeadzoneSlider_ValueChanged"/>
-                                <TextBlock x:Name="ThrottleDeadzoneValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="ThrottleDeadzoneValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=ThrottleDeadzoneSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Brake deadzone (0..20%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="BrakeDeadzoneSlider" Minimum="0" Maximum="20" Value="0" Width="300" TickFrequency="1" ValueChanged="BrakeDeadzoneSlider_ValueChanged"/>
-                                <TextBlock x:Name="BrakeDeadzoneValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="BrakeDeadzoneValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=BrakeDeadzoneSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Clutch deadzone (0..20%):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="ClutchDeadzoneSlider" Minimum="0" Maximum="20" Value="0" Width="300" TickFrequency="1" ValueChanged="ClutchDeadzoneSlider_ValueChanged"/>
-                                <TextBlock x:Name="ClutchDeadzoneValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="ClutchDeadzoneValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=ClutchDeadzoneSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                             </StackPanel>
                         </StackPanel>
                     </GroupBox>
@@ -284,7 +284,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="RPM % (0..100, manual):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="RpmLedSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="5" ValueChanged="RpmLedSlider_ValueChanged"/>
-                                <TextBlock x:Name="RpmLedValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBox x:Name="RpmLedValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=RpmLedSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                                 <Button x:Name="RpmLedAllOffButton" Content="All Off" Width="90" Margin="12,0,0,0" Click="RpmLedAllOffButton_Click"/>
                             </StackPanel>
                         </StackPanel>
