@@ -107,11 +107,22 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // The debounced-save timer must exist before ApplyConfigToUi(): setting
+        // slider values there fires the live-apply ValueChanged handlers (which
+        // call SchedulePersist()), and IsInitialized is already true by now so
+        // their !IsInitialized guard does not stop them.
+        _persistDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _persistDebounceTimer.Tick += PersistDebounceTimer_Tick;
+
         BuildRawBytePanel();
         BuildBitGrid();
         InitPedalRoleCombos();
         ApplyConfigToUi();
         RefreshGameProfilesUi();
+
+        // ApplyConfigToUi() just wrote the freshly-loaded config back through the
+        // live-apply handlers, arming a pointless save of unchanged values. Cancel it.
+        _persistDebounceTimer.Stop();
 
         _device.InputReportReceived += OnInputReportReceived;
         _device.StatusChanged += (_, msg) => Dispatcher.Invoke(() => StatusText.Text = msg);
@@ -120,9 +131,6 @@ public partial class MainWindow : Window
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) }; // ~30 Hz
         _uiTimer.Tick += UiTimer_Tick;
         _uiTimer.Start();
-
-        _persistDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        _persistDebounceTimer.Tick += PersistDebounceTimer_Tick;
 
         _gameDetector = new GameDetector(_gameProfiles);
         _gameDetector.GameActivated += (_, profile) => Dispatcher.Invoke(() => OnGameActivated(profile));
