@@ -191,6 +191,11 @@ public partial class MainWindow : Window
         // Telemetry is no longer started globally here — its lifecycle is tied
         // to the active game profile (see OnGameActivated/OnGameDeactivated).
 
+        // Populate the manual device picker up front so a wheel that the
+        // PID-filtered auto-detect misses is visible (and a detected G27 is
+        // pre-selected) before the user touches anything.
+        RefreshDeviceList();
+
         if (_config.AutoConnectOnStartup)
             _ = AutoConnectOnStartupAsync();
     }
@@ -450,10 +455,24 @@ public partial class MainWindow : Window
     private async void ConnectButton_Click(object sender, RoutedEventArgs e)
     {
         ConnectButton.IsEnabled = false;
-        StatusText.Text = "Connecting (native-mode switch, waiting ~3s for USB re-enumeration)...";
+
+        // Read the picker on the UI thread before going async. A detected G27
+        // (or the explicit "Auto-detect" item) takes the normal auto path
+        // (including the compat→native switch); any other specific device is
+        // force-connected by its DevicePath so the user can still reach a wheel
+        // the PID-filtered auto-detect misses.
+        HidDeviceInfo? chosen = (DeviceCombo.SelectedItem as DeviceComboItem)?.Info;
+        bool useAuto = chosen is null || chosen.IsG27;
+
+        StatusText.Text = useAuto
+            ? "Connecting (native-mode switch, waiting ~3s for USB re-enumeration)..."
+            : $"Connecting to {chosen!.Name}...";
         try
         {
-            await Task.Run(() => _device.Connect());
+            if (useAuto)
+                await Task.Run(() => _device.Connect());
+            else
+                await Task.Run(() => _device.Connect(chosen!.DevicePath));
             StatusText.Text = $"Connected (maxIn={_device.InputReportLength})";
             DisconnectButton.IsEnabled = true;
             SetFfbControlsEnabled(true);
@@ -468,6 +487,66 @@ public partial class MainWindow : Window
             StatusText.Text = $"Connect failed: {ex.Message}";
             ConnectButton.IsEnabled = true;
         }
+    }
+
+    private void RefreshDevicesButton_Click(object sender, RoutedEventArgs e) => RefreshDeviceList();
+
+    /// <summary>
+    /// (Re)populates the manual device picker from <see cref="G27Device.ListDevices"/>.
+    /// Logitech devices are sorted to the top (after the "Auto-detect" item) so
+    /// the wheel is easy to spot. Selection is preserved by DevicePath across a
+    /// refresh; otherwise a detected G27 is pre-selected so normal users never
+    /// have to touch the dropdown, falling back to "Auto-detect" when no G27 is
+    /// present. Called once on startup and on every Refresh click.
+    /// </summary>
+    private void RefreshDeviceList()
+    {
+        string? previousPath = (DeviceCombo.SelectedItem as DeviceComboItem)?.Info?.DevicePath;
+
+        var devices = G27Device.ListDevices()
+            .OrderByDescending(d => d.IsLogitech) // Logitech (the wheel) first
+            .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        DeviceCombo.Items.Clear();
+        var autoItem = new DeviceComboItem(null, "Auto-detect (G27)");
+        DeviceCombo.Items.Add(autoItem);
+
+        DeviceComboItem? firstG27 = null;
+        foreach (var info in devices)
+        {
+            var item = new DeviceComboItem(info, info.ToDisplayString());
+            DeviceCombo.Items.Add(item);
+            if (firstG27 is null && info.IsG27)
+                firstG27 = item;
+        }
+
+        DeviceComboItem? toSelect = null;
+        if (previousPath is not null)
+            toSelect = DeviceCombo.Items.OfType<DeviceComboItem>()
+                .FirstOrDefault(i => i.Info?.DevicePath == previousPath);
+        toSelect ??= firstG27 ?? autoItem;
+        DeviceCombo.SelectedItem = toSelect;
+
+        StatusText.Text = $"{devices.Count} HID devices found";
+    }
+
+    /// <summary>
+    /// One row of the device picker. <see cref="Info"/> is null for the
+    /// "Auto-detect (G27)" item; the combo renders items via <see cref="ToString"/>.
+    /// </summary>
+    private sealed class DeviceComboItem
+    {
+        public HidDeviceInfo? Info { get; }
+        private readonly string _display;
+
+        public DeviceComboItem(HidDeviceInfo? info, string display)
+        {
+            Info = info;
+            _display = display;
+        }
+
+        public override string ToString() => _display;
     }
 
     private void DisconnectButton_Click(object sender, RoutedEventArgs e)

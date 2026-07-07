@@ -94,6 +94,55 @@ public sealed class G27Device : IDisposable
         if (compat is null)
             throw new InvalidOperationException("G27 not found (VID_046D/PID_C29B or compat C294). Check it is plugged in.");
 
+        SwitchCompatToNativeAndStart(compat);
+    }
+
+    /// <summary>
+    /// Connects to a SPECIFIC HID device chosen by the user (by its
+    /// <see cref="HidDevice.DevicePath"/>), for the case where the PID-filtered
+    /// auto-detect in <see cref="Connect()"/> can't find the wheel. If the
+    /// chosen device is a G27 still in compat mode (PID <see cref="PidCompat"/>)
+    /// it takes the same native-switch + re-enumeration path as the auto
+    /// connect; any other device (native C29B, or an unexpected PID the user is
+    /// force-connecting to) is opened directly so at least input flows and FFB
+    /// works if the device speaks lg4ff. Blocking — call from a background
+    /// thread, not the UI thread.
+    /// </summary>
+    public void Connect(string devicePath)
+    {
+        if (string.IsNullOrWhiteSpace(devicePath))
+            throw new ArgumentException("A device path is required.", nameof(devicePath));
+
+        Disconnect();
+
+        var device = DeviceList.Local.GetHidDevices()
+            .FirstOrDefault(d => string.Equals(SafePath(d), devicePath, StringComparison.OrdinalIgnoreCase));
+        if (device is null)
+            throw new InvalidOperationException("The selected device is no longer present. Click Refresh and pick it again.");
+
+        // A compat-mode G27 needs the native switch + re-enumeration before it
+        // can be opened as the input/FFB device; everything else opens directly.
+        if (device.ProductID == PidCompat)
+            SwitchCompatToNativeAndStart(device);
+        else
+            OpenAndStart(device, $"Connected: {SafeName(device)} (maxIn={InputReportLength})");
+    }
+
+    /// <summary>Connects to the specific device described by <paramref name="info"/> (see <see cref="Connect(string)"/>).</summary>
+    public void Connect(HidDeviceInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        Connect(info.DevicePath);
+    }
+
+    /// <summary>
+    /// Sends the native-mode switch to a compat-mode (0xC294) device, waits for
+    /// the USB re-enumeration, then opens the resulting native (0xC29B) node and
+    /// starts the read loop. Shared by the auto <see cref="Connect()"/> and the
+    /// manual <see cref="Connect(string)"/> paths.
+    /// </summary>
+    private void SwitchCompatToNativeAndStart(HidDevice compat)
+    {
         if (!compat.TryOpen(SharedOpenConfiguration, out HidStream tempStream))
             throw new InvalidOperationException("Could not open G27 (device may be held exclusively by another process/driver).");
 
@@ -112,7 +161,33 @@ public sealed class G27Device : IDisposable
         if (reopened is null)
             throw new InvalidOperationException("G27 did not re-enumerate after native-mode switch.");
 
-        OpenAndStart(reopened, $"Connected: {reopened.GetFriendlyName()} (maxIn={InputReportLength})");
+        OpenAndStart(reopened, $"Connected: {SafeName(reopened)} (maxIn={InputReportLength})");
+    }
+
+    /// <summary>
+    /// Enumerates EVERY currently-visible HID device as a lightweight, read-only
+    /// info record — deliberately unfiltered (no VID/PID filter), because the
+    /// point is to let the user SEE and pick a wheel that the PID-filtered
+    /// auto-detect in <see cref="Connect()"/> misses. Never throws: any device
+    /// whose details can't be read is skipped, and its name falls back to a
+    /// placeholder rather than aborting the whole enumeration.
+    /// </summary>
+    public static IReadOnlyList<HidDeviceInfo> ListDevices()
+    {
+        var list = new List<HidDeviceInfo>();
+        foreach (var d in DeviceList.Local.GetHidDevices())
+        {
+            try
+            {
+                list.Add(new HidDeviceInfo(SafeName(d), d.VendorID, d.ProductID, d.DevicePath));
+            }
+            catch
+            {
+                // Skip any device we can't read at all — never let one bad
+                // device abort the enumeration the user is relying on.
+            }
+        }
+        return list;
     }
 
     /// <summary>Opens the given (native-mode) device, wires up the transport, and starts the read loop.</summary>
@@ -190,4 +265,34 @@ public sealed class G27Device : IDisposable
         try { return f(); }
         catch { return -1; }
     }
+
+    private static string SafeName(HidDevice d)
+    {
+        try { return d.GetFriendlyName(); }
+        catch { return "Unknown HID device"; }
+    }
+
+    private static string SafePath(HidDevice d)
+    {
+        try { return d.DevicePath; }
+        catch { return string.Empty; }
+    }
+}
+
+/// <summary>
+/// Lightweight, read-only snapshot of a HID device for the manual device
+/// picker (see <see cref="G27Device.ListDevices"/>). <see cref="Vid"/>/<see cref="Pid"/>
+/// are the raw USB vendor/product IDs; <see cref="DevicePath"/> is the stable
+/// handle used to reconnect via <see cref="G27Device.Connect(string)"/>.
+/// </summary>
+public sealed record HidDeviceInfo(string Name, int Vid, int Pid, string DevicePath)
+{
+    /// <summary>True when this looks like a Logitech G27 (native 0xC29B or compat 0xC294).</summary>
+    public bool IsG27 => Vid == G27Device.Vid && (Pid == G27Device.Pid || Pid == G27Device.PidCompat);
+
+    /// <summary>True for any Logitech device (VID 0x046D), used to sort the wheel to the top of the picker.</summary>
+    public bool IsLogitech => Vid == G27Device.Vid;
+
+    /// <summary>Combo-box label, e.g. <c>"G27 Racing Wheel  —  VID_046D/PID_C294"</c>.</summary>
+    public string ToDisplayString() => $"{Name}  —  VID_{Vid:X4}/PID_{Pid:X4}";
 }
