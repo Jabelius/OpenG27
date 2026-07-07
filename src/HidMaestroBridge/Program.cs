@@ -160,14 +160,19 @@ device.InputReportReceived += (_, report) =>
 
     float wheel = (float)((steer + 1.0) / 2.0); // -1..+1 -> 0..1, 0.5 = center
 
+    // The G27's pedal axes are inverted (rest = high, full press = low), and
+    // HIDMaestro's "logitech-g27" profile mirrors that hardware convention on
+    // the virtual device. Our PedalCalibration.Normalize already yields
+    // 0 = released / 1 = pressed, so we must feed 1 - value; otherwise the game
+    // reads pedals inverted (rest = 100%, full press = 0%), confirmed on WF2.
     var state = new HMGamepadState
     {
         Axes = new Dictionary<HMAxis, float>
         {
             [HMAxis.X] = Math.Clamp(wheel, 0f, 1f),
-            [HMAxis.Z] = (float)Math.Clamp(throttle, 0.0, 1.0),
-            [HMAxis.Rz] = (float)Math.Clamp(brake, 0.0, 1.0),
-            [HMAxis.Y] = (float)Math.Clamp(clutch, 0.0, 1.0),
+            [HMAxis.Z] = (float)Math.Clamp(1.0 - throttle, 0.0, 1.0),
+            [HMAxis.Rz] = (float)Math.Clamp(1.0 - brake, 0.0, 1.0),
+            [HMAxis.Y] = (float)Math.Clamp(1.0 - clutch, 0.0, 1.0),
         },
     };
 
@@ -191,14 +196,16 @@ catch (Exception ex)
 
 // Push one neutral state immediately so the virtual descriptor has valid,
 // centered initial values before the first real input report arrives.
+// Pedals released = 1.0 on the virtual device (inverted axis, see the feed
+// loop above); steering centered = 0.5.
 var neutral = new HMGamepadState
 {
     Axes = new Dictionary<HMAxis, float>
     {
         [HMAxis.X] = 0.5f,
-        [HMAxis.Z] = 0.0f,
-        [HMAxis.Rz] = 0.0f,
-        [HMAxis.Y] = 0.0f,
+        [HMAxis.Z] = 1.0f,
+        [HMAxis.Rz] = 1.0f,
+        [HMAxis.Y] = 1.0f,
     },
 };
 controller.SubmitState(in neutral);
