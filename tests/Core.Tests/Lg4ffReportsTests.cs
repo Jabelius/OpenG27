@@ -60,4 +60,48 @@ public class Lg4ffReportsTests
     [Fact]
     public void DamperOff_matches_protocol_table_stop_slot_1()
         => Assert.Equal(new byte[] { 0x23, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, Lg4ffReports.DamperOff());
+
+    [Fact]
+    public void Friction_matches_protocol_table()
+        => Assert.Equal(new byte[] { 0x21, 0x0E, 0x40, 0x40, 0xFF, 0x00, 0x00 }, Lg4ffReports.Friction(0x40, 0xFF));
+
+    [Fact]
+    public void Friction_zero_coeff()
+        => Assert.Equal(new byte[] { 0x21, 0x0E, 0x00, 0x00, 0x80, 0x00, 0x00 }, Lg4ffReports.Friction(0x00, 0x80));
+
+    [Fact]
+    public void Friction_full_byte_coeff_is_not_clamped_unlike_damper()
+        => Assert.Equal(new byte[] { 0x21, 0x0E, 0xFF, 0xFF, 0xFF, 0x00, 0x00 }, Lg4ffReports.Friction(0xFF, 0xFF));
+
+    [Fact]
+    public void FrictionOff_matches_protocol_table_stop_slot_1()
+        => Assert.Equal(new byte[] { 0x23, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, Lg4ffReports.FrictionOff());
+
+    [Fact]
+    public void SetLeds_matches_protocol_table()
+        => Assert.Equal(new byte[] { 0xF8, 0x12, 0x1F, 0x00, 0x00, 0x00, 0x00 }, Lg4ffReports.SetLeds(0x1F));
+
+    [Fact]
+    public void SetLeds_zero_all_off()
+        => Assert.Equal(new byte[] { 0xF8, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00 }, Lg4ffReports.SetLeds(0x00));
+
+    [Fact]
+    public void LedsOff_matches_SetLeds_zero()
+        => Assert.Equal(Lg4ffReports.SetLeds(0x00), Lg4ffReports.LedsOff());
+
+    [Theory]
+    [InlineData(0, 0b00000)]
+    [InlineData(7, 0b00000)]
+    [InlineData(8, 0b00001)]
+    [InlineData(24, 0b00001)]
+    [InlineData(25, 0b00011)]
+    [InlineData(49, 0b00011)]
+    [InlineData(50, 0b00111)]
+    [InlineData(74, 0b00111)]
+    [InlineData(75, 0b01111)]
+    [InlineData(89, 0b01111)]
+    [InlineData(90, 0b11111)]
+    [InlineData(100, 0b11111)]
+    public void LedBarForPercent_matches_lg4ff_cumulative_bar_thresholds(int percent, byte expected)
+        => Assert.Equal(expected, Lg4ffReports.LedBarForPercent(percent));
 }

@@ -37,6 +37,8 @@ public partial class MainWindow : Window
     private int _appliedRotationDeg;
     private int _appliedAutocenterStrength;
     private int _appliedDamperStrength;
+    private int _appliedFrictionStrength;
+    private int _appliedRpmLedPercent;
 
     // ---- Per-game profiles / auto-detection ------------------------------
     private List<GameProfile> _gameProfiles = GameProfileStore.Load();
@@ -801,6 +803,103 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Friction is a separate lg4ff effect from the damper (different opcode
+    /// and a full-byte coefficient rather than a 4-bit nibble — see
+    /// <see cref="Lg4ffReports.Friction"/>), but follows the exact same
+    /// live-apply/persist/status pattern as autocenter and damper above.
+    /// </summary>
+    private void FrictionStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        int pct = (int)Math.Round(e.NewValue);
+        FrictionStrengthValueLabel.Text = $"{pct}%";
+        _config.FrictionStrength = pct;
+        ApplyPersistentFfbSettings();
+        ShowLiveApplied(_device.Transport is not null ? $"Friction {pct}% applied" : $"Friction {pct}% saved (applies on connect)");
+        SchedulePersist();
+    }
+
+    /// <summary>
+    /// Independent per-pedal deadzone (see <see cref="PedalCalibration.Deadzone"/>).
+    /// No wheel HID command — like steering deadzone, it reshapes the pedal
+    /// readout computed fresh from <see cref="_config"/> every UI tick, so
+    /// it is already "live" the instant <see cref="_config"/> changes.
+    /// </summary>
+    private void ThrottleDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        ThrottleDeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
+        _config.Throttle = _config.Throttle with { Deadzone = e.NewValue / 100.0 };
+        ShowLiveApplied($"Throttle deadzone {e.NewValue:F0}% applied");
+        SchedulePersist();
+    }
+
+    private void BrakeDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        BrakeDeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
+        _config.Brake = _config.Brake with { Deadzone = e.NewValue / 100.0 };
+        ShowLiveApplied($"Brake deadzone {e.NewValue:F0}% applied");
+        SchedulePersist();
+    }
+
+    private void ClutchDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        ClutchDeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
+        _config.Clutch = _config.Clutch with { Deadzone = e.NewValue / 100.0 };
+        ShowLiveApplied($"Clutch deadzone {e.NewValue:F0}% applied");
+        SchedulePersist();
+    }
+
+    /// <summary>
+    /// Manual RPM/shift-LED bar test slider (see <see cref="DeviceConfig.RpmLedPercent"/>
+    /// and <see cref="Lg4ffReports.LedBarForPercent"/> for why this is manual
+    /// rather than telemetry-driven). Applies live like every other Settings
+    /// control, with the same "saved (applies on connect)" fallback when
+    /// disconnected.
+    /// </summary>
+    private void RpmLedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        int pct = (int)Math.Round(e.NewValue);
+        RpmLedValueLabel.Text = $"{pct}%";
+        _config.RpmLedPercent = pct;
+
+        if (_device.Transport is { } t)
+        {
+            SafeWrite(t, Lg4ffReports.SetLeds(Lg4ffReports.LedBarForPercent(pct)));
+            _appliedRpmLedPercent = pct;
+            RefreshAppliedSettingsReadout();
+            ShowLiveApplied($"RPM LEDs {pct}% applied");
+        }
+        else
+        {
+            ShowLiveApplied($"RPM LEDs {pct}% saved (applies on connect)");
+        }
+
+        SchedulePersist();
+    }
+
+    /// <summary>Manual "all off" shortcut for the RPM LED test control — also resets the slider so the UI stays in sync.</summary>
+    private void RpmLedAllOffButton_Click(object sender, RoutedEventArgs e)
+    {
+        RpmLedSlider.Value = 0; // triggers RpmLedSlider_ValueChanged, which writes SetLeds(0) when connected
+
+        if (_device.Transport is { } t)
+        {
+            SafeWrite(t, Lg4ffReports.LedsOff());
+            _appliedRpmLedPercent = 0;
+            RefreshAppliedSettingsReadout();
+            ShowLiveApplied("RPM LEDs off");
+        }
+        else
+        {
+            ShowLiveApplied("RPM LEDs off (saved; applies on connect)");
+        }
+    }
+
+    /// <summary>
     /// One global "Pedal sensitivity" slider drives all three pedals'
     /// <see cref="PedalCalibration.Sensitivity"/> gamma exponent — the fix
     /// for G27 pedals that reach full electrical signal with only moderate
@@ -886,10 +985,11 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Pushes every persistent wheel setting (rotation, autocenter, damper)
-    /// from <see cref="_config"/> to the wheel — called once right after a
-    /// successful Connect/auto-connect, since normal use afterwards relies on
-    /// each Settings control applying live on its own.
+    /// Pushes every persistent wheel setting (rotation, autocenter, damper,
+    /// friction, RPM LED test value) from <see cref="_config"/> to the wheel
+    /// — called once right after a successful Connect/auto-connect, since
+    /// normal use afterwards relies on each Settings control applying live
+    /// on its own.
     /// </summary>
     private void ApplyAllPersistentSettingsOnConnect()
     {
@@ -899,13 +999,18 @@ public partial class MainWindow : Window
         SafeWrite(t, Lg4ffReports.SetRange(_config.RotationDeg));
         _appliedRotationDeg = _config.RotationDeg;
         ApplyPersistentFfbSettings();
+
+        SafeWrite(t, Lg4ffReports.SetLeds(Lg4ffReports.LedBarForPercent(_config.RpmLedPercent)));
+        _appliedRpmLedPercent = _config.RpmLedPercent;
+        RefreshAppliedSettingsReadout();
     }
 
     /// <summary>
-    /// Pushes the persisted autocenter/damper strengths (from <see cref="_config"/>)
-    /// to the wheel and updates the "currently applied" tracking fields.
-    /// Applied on connect and whenever the user changes the Autocenter/Damper
-    /// sliders or saves config. No-op when disconnected.
+    /// Pushes the persisted autocenter/damper/friction strengths (from
+    /// <see cref="_config"/>) to the wheel and updates the "currently
+    /// applied" tracking fields. Applied on connect and whenever the user
+    /// changes the Autocenter/Damper/Friction sliders or saves config. No-op
+    /// when disconnected.
     /// </summary>
     private void ApplyPersistentFfbSettings()
     {
@@ -915,7 +1020,30 @@ public partial class MainWindow : Window
         ApplyAutocenterAndDamper(t, _config.AutocenterStrength, _config.DamperStrength);
         _appliedAutocenterStrength = _config.AutocenterStrength;
         _appliedDamperStrength = _config.DamperStrength;
+
+        ApplyFriction(t, _config.FrictionStrength);
+        _appliedFrictionStrength = _config.FrictionStrength;
+
         RefreshAppliedSettingsReadout();
+    }
+
+    /// <summary>
+    /// Maps a friction strength percentage (0..100) to the raw coefficient
+    /// byte and pushes it to the wheel, mirroring <see cref="ApplyAutocenterAndDamper"/>'s
+    /// pattern: strength &gt; 0 loads <see cref="Lg4ffReports.Friction"/> at
+    /// max clip, 0 sends <see cref="Lg4ffReports.FrictionOff"/>.
+    /// </summary>
+    private void ApplyFriction(IWheelTransport t, int frictionStrengthPct)
+    {
+        if (frictionStrengthPct > 0)
+        {
+            byte coeff = MapFrictionStrength(frictionStrengthPct);
+            SafeWrite(t, Lg4ffReports.Friction(coeff, 0xFF));
+        }
+        else
+        {
+            SafeWrite(t, Lg4ffReports.FrictionOff());
+        }
     }
 
     /// <summary>
@@ -963,6 +1091,17 @@ public partial class MainWindow : Window
     {
         double pct = strengthPct / 100.0;
         return (byte)Math.Clamp((int)Math.Round(pct * 15.0), 0, 15);
+    }
+
+    /// <summary>
+    /// Unlike <see cref="MapDamperStrength"/>'s 4-bit nibble, friction's
+    /// coefficient is a full byte (see <see cref="Lg4ffReports.Friction"/>),
+    /// so this scales 0..100% across the full 0..255 range.
+    /// </summary>
+    private static byte MapFrictionStrength(int strengthPct)
+    {
+        double pct = strengthPct / 100.0;
+        return (byte)Math.Clamp((int)Math.Round(pct * 255.0), 0, 255);
     }
 
     // ---- Per-game profile auto-apply ----------------------------------------
@@ -1065,7 +1204,12 @@ public partial class MainWindow : Window
         DeadzoneSlider.Value = _config.Deadzone * 100.0;
         AutocenterStrengthSlider.Value = _config.AutocenterStrength;
         DamperStrengthSlider.Value = _config.DamperStrength;
+        FrictionStrengthSlider.Value = _config.FrictionStrength;
         PedalSensitivitySlider.Value = _config.Throttle.Sensitivity;
+        ThrottleDeadzoneSlider.Value = _config.Throttle.Deadzone * 100.0;
+        BrakeDeadzoneSlider.Value = _config.Brake.Deadzone * 100.0;
+        ClutchDeadzoneSlider.Value = _config.Clutch.Deadzone * 100.0;
+        RpmLedSlider.Value = _config.RpmLedPercent;
         AutoConnectOnStartupCheckBox.IsChecked = _config.AutoConnectOnStartup;
 
         SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
@@ -1089,6 +1233,8 @@ public partial class MainWindow : Window
         _appliedRotationDeg = _config.RotationDeg;
         _appliedAutocenterStrength = _config.AutocenterStrength;
         _appliedDamperStrength = _config.DamperStrength;
+        _appliedFrictionStrength = _config.FrictionStrength;
+        _appliedRpmLedPercent = _config.RpmLedPercent;
         RefreshAppliedSettingsReadout();
     }
 
@@ -1096,7 +1242,7 @@ public partial class MainWindow : Window
     private void RefreshAppliedSettingsReadout()
     {
         AppliedSettingsLabel.Text =
-            $"Range {_appliedRotationDeg}°  |  Autocenter {_appliedAutocenterStrength}%  |  Damper {_appliedDamperStrength}%  |  Gain {_config.MasterGain * 100:F0}%";
+            $"Range {_appliedRotationDeg}°  |  Autocenter {_appliedAutocenterStrength}%  |  Damper {_appliedDamperStrength}%  |  Friction {_appliedFrictionStrength}%  |  Gain {_config.MasterGain * 100:F0}%  |  RPM LEDs {_appliedRpmLedPercent}%";
     }
 
     /// <summary>Updates the "(idxN)" suffix labels next to each pedal role wherever they're shown, to reflect the current remap.</summary>

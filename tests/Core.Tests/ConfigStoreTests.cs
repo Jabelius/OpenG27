@@ -160,4 +160,50 @@ public class ConfigStoreTests : IDisposable
 
         Assert.True(File.Exists(_tempPath));
     }
+
+    [Fact]
+    public void Load_defaults_FrictionStrength_and_RpmLedPercent_to_zero_when_missing_from_json_back_compat()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{ \"RotationDeg\": 720 }");
+
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(0, config.FrictionStrength);
+        Assert.Equal(0, config.RpmLedPercent);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_FrictionStrength_and_RpmLedPercent()
+    {
+        var original = new DeviceConfig
+        {
+            FrictionStrength = 35,
+            RpmLedPercent = 60
+        };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(35, loaded.FrictionStrength);
+        Assert.Equal(60, loaded.RpmLedPercent);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_per_pedal_deadzone()
+    {
+        var original = new DeviceConfig
+        {
+            Throttle = new PedalCalibration(Rest: 0xFE, Pressed: 0x01, Deadzone: 0.05),
+            Brake = new PedalCalibration(Rest: 0xFD, Pressed: 0x02, Deadzone: 0.10),
+            Clutch = new PedalCalibration(Rest: 0xFC, Pressed: 0x03, Deadzone: 0.15)
+        };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(0.05, loaded.Throttle.Deadzone, 3);
+        Assert.Equal(0.10, loaded.Brake.Deadzone, 3);
+        Assert.Equal(0.15, loaded.Clutch.Deadzone, 3);
+    }
 }

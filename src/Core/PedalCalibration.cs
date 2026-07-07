@@ -17,7 +17,18 @@ namespace OpenG27FFB.Core;
 /// System.Text.Json falls back to a record constructor parameter's default
 /// value for any JSON property that isn't present.
 /// </param>
-public sealed record PedalCalibration(int Rest, int Pressed, double Sensitivity = 1.0)
+/// <param name="Deadzone">
+/// Half-open zone, in normalized units (0..1), of travel near <see cref="Rest"/>
+/// that reads as fully released. Travel beyond the deadzone is rescaled so
+/// the pedal still reaches exactly 1.0 at <see cref="Pressed"/> — this is
+/// what lets each pedal (Throttle/Brake/Clutch) carry its own independent
+/// deadzone rather than sharing the single global steering deadzone. Applied
+/// before <see cref="Sensitivity"/>. 0.0 (default) disables it — unchanged
+/// behavior for anyone who hasn't touched the per-pedal deadzone sliders.
+/// Missing from older config JSON deserializes to 0.0 (this parameter's
+/// default), for the same reason <see cref="Sensitivity"/> does.
+/// </param>
+public sealed record PedalCalibration(int Rest, int Pressed, double Sensitivity = 1.0, double Deadzone = 0.0)
 {
     /// <summary>Default calibration matching the G27's inverted pedal bytes (rest 0xFF, pressed 0x00).</summary>
     public static PedalCalibration Default { get; } = new(0xFF, 0x00);
@@ -25,9 +36,10 @@ public sealed record PedalCalibration(int Rest, int Pressed, double Sensitivity 
     /// <summary>
     /// Normalizes <paramref name="raw"/> to 0.0 (at <see cref="Rest"/>) .. 1.0
     /// (at <see cref="Pressed"/>), clamped, then reshapes the result via the
-    /// <see cref="Sensitivity"/> curve. The curve is applied after clamping
-    /// to [0, 1] so it is only ever exponentiating a valid base, and it
-    /// leaves both endpoints (0 and 1) unchanged.
+    /// <see cref="Deadzone"/> rescale and finally the <see cref="Sensitivity"/>
+    /// curve. Both reshaping steps run after clamping to [0, 1] so they are
+    /// only ever operating on a valid base, and both leave the 0 and 1
+    /// endpoints unchanged.
     /// </summary>
     public double Normalize(byte raw)
     {
@@ -36,6 +48,14 @@ public sealed record PedalCalibration(int Rest, int Pressed, double Sensitivity 
 
         double t = (raw - Rest) / (double)(Pressed - Rest);
         t = Math.Clamp(t, 0.0, 1.0);
+
+        if (Deadzone > 0.0)
+        {
+            if (t <= Deadzone)
+                t = 0.0;
+            else
+                t = Math.Clamp((t - Deadzone) / (1.0 - Deadzone), 0.0, 1.0);
+        }
 
         if (Sensitivity != 1.0)
             t = Math.Pow(t, Sensitivity);

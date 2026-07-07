@@ -56,4 +56,22 @@ public sealed class DeviceConfig
     /// properties that are actually present in the JSON.
     /// </summary>
     public bool AutoConnectOnStartup { get; set; } = true;
+
+    /// <summary>
+    /// Persistent friction strength, 0..100%, applied via
+    /// <see cref="Lg4ffReports.Friction"/>. 0 disables the friction effect —
+    /// useful for sim games that provide their own force feedback. Missing
+    /// from older config JSON deserializes to 0 (default).
+    /// </summary>
+    public int FrictionStrength { get; set; } = 0;
+
+    /// <summary>
+    /// Manual RPM/shift-LED bar test value, 0..100%, applied via
+    /// <see cref="Lg4ffReports.SetLeds"/> and <see cref="Lg4ffReports.LedBarForPercent"/>.
+    /// Nothing currently feeds live RPM telemetry into this — there's no
+    /// in-game data source wired up yet — so it exists purely as a manual
+    /// test/verification control for the Settings tab. Missing from older
+    /// config JSON deserializes to 0 (default, all LEDs off).
+    /// </summary>
+    public int RpmLedPercent { get; set; } = 0;
 }

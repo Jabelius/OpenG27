@@ -35,7 +35,7 @@
 
                         <!-- Currently-applied wheel settings -->
                         <GroupBox Header="CURRENTLY APPLIED TO WHEEL" Margin="0,0,0,8">
-                            <TextBlock x:Name="AppliedSettingsLabel" Text="Range 900°  |  Autocenter 0%  |  Damper 0%  |  Gain 100%" Margin="6" FontWeight="Bold"/>
+                            <TextBlock x:Name="AppliedSettingsLabel" Text="Range 900°  |  Autocenter 0%  |  Damper 0%  |  Friction 0%  |  Gain 100%  |  RPM LEDs 0%" Margin="6" FontWeight="Bold"/>
                         </GroupBox>
 
                         <!-- Decoded -->
@@ -214,7 +214,12 @@
                                 <Slider x:Name="DamperStrengthSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="10" ValueChanged="DamperStrengthSlider_ValueChanged"/>
                                 <TextBlock x:Name="DamperStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
-                            <TextBlock Text="Set to 0 for sim games that provide their own force feedback." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Friction (0..100%):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="FrictionStrengthSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="10" ValueChanged="FrictionStrengthSlider_ValueChanged"/>
+                                <TextBlock x:Name="FrictionStrengthValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="Set autocenter/damper/friction to 0 for sim games that provide their own force feedback." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,10"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Pedal sensitivity (0.5..3.0):" Width="200" VerticalAlignment="Center"/>
                                 <Slider x:Name="PedalSensitivitySlider" Minimum="0.5" Maximum="3.0" Value="1.0" Width="300" TickFrequency="0.1" ValueChanged="PedalSensitivitySlider_ValueChanged"/>
@@ -246,6 +251,41 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Clutch reads from:" Width="200" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="ClutchChannelCombo" Width="100" SelectionChanged="ClutchChannelCombo_SelectionChanged"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Header="PEDAL DEADZONE" Margin="0,0,0,8">
+                        <StackPanel Margin="6">
+                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
+                                       Text="Independent deadzone per pedal — travel below this threshold reads as fully released, and the remaining travel is rescaled so the pedal still reaches 100% at full press. Applied before pedal sensitivity. Useful for worn/sticky pedal potentiometers that never quite settle at a clean rest reading. Default 0% reproduces existing behavior exactly."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Throttle deadzone (0..20%):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="ThrottleDeadzoneSlider" Minimum="0" Maximum="20" Value="0" Width="300" TickFrequency="1" ValueChanged="ThrottleDeadzoneSlider_ValueChanged"/>
+                                <TextBlock x:Name="ThrottleDeadzoneValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Brake deadzone (0..20%):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="BrakeDeadzoneSlider" Minimum="0" Maximum="20" Value="0" Width="300" TickFrequency="1" ValueChanged="BrakeDeadzoneSlider_ValueChanged"/>
+                                <TextBlock x:Name="BrakeDeadzoneValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Clutch deadzone (0..20%):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="ClutchDeadzoneSlider" Minimum="0" Maximum="20" Value="0" Width="300" TickFrequency="1" ValueChanged="ClutchDeadzoneSlider_ValueChanged"/>
+                                <TextBlock x:Name="ClutchDeadzoneValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Header="RPM / SHIFT LEDS (MANUAL TEST)" Margin="0,0,0,8">
+                        <StackPanel Margin="6">
+                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
+                                       Text="Manual test control for the G27's 5-LED rev/shift-light bar — nothing currently feeds live RPM telemetry into this (no game/WF2 data source is wired up), so use this slider just to verify the LEDs respond. Lights cumulatively, matching the wheel's own convention (1/3/7/15/31 LEDs lit at 25/50/75/90/100%)."/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="RPM % (0..100, manual):" Width="200" VerticalAlignment="Center"/>
+                                <Slider x:Name="RpmLedSlider" Minimum="0" Maximum="100" Value="0" Width="300" TickFrequency="5" ValueChanged="RpmLedSlider_ValueChanged"/>
+                                <TextBlock x:Name="RpmLedValueLabel" Text="0%" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <Button x:Name="RpmLedAllOffButton" Content="All Off" Width="90" Margin="12,0,0,0" Click="RpmLedAllOffButton_Click"/>
                             </StackPanel>
                         </StackPanel>
                     </GroupBox>
