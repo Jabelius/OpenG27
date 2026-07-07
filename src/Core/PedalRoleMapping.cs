@@ -26,10 +26,9 @@ public enum PedalChannel
 /// correct the assignment themselves from the Settings tab, without any code
 /// change. Defaults match the hardware-confirmed mapping validated live via
 /// the Monitor tab: Throttle=idx8, Brake=idx7, Clutch=idx6 — the same default
-/// <see cref="G27RawState.Throttle"/>/<see cref="G27RawState.Brake"/>/
-/// <see cref="G27RawState.Clutch"/> encode as fixed accessors for consumers
-/// (such as the HidMaestro bridge) that intentionally don't go through this
-/// remap.
+/// the fixed <see cref="G27RawState.Throttle"/>/<see cref="G27RawState.Brake"/>/
+/// <see cref="G27RawState.Clutch"/> accessors encode, for any consumer that
+/// wants the hardware default without going through this remap.
 /// </summary>
 public sealed class PedalRoleMapping
 {

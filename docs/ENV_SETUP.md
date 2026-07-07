@@ -19,11 +19,12 @@ WingMan still present. Removing WingMan is required only to enable Memory Integr
    If they differ, edit the scripts to match.
 3. **Remove drivers** — run `scripts\remove-wingman.cmd` **as Administrator**.
 4. **Reboot.**
-5. **Re-test FFB** on the now generic-HID G27: `dotnet run --project src\Poc`.
-   Confirm the wheel still pushes L/R and self-centers.
+5. **Re-test FFB** on the now generic-HID G27: launch the app
+   (`dotnet run --project src\App`), Connect, and use the Monitor tab's FFB
+   test panel. Confirm the wheel still pushes L/R and self-centers.
 6. **Enable Memory Integrity** — Settings → Privacy & security → Windows Security
    → Device security → Core isolation → Memory integrity → **On**. Reboot.
-7. **Confirm** Memory Integrity is on AND FFB still works (re-run the PoC).
+7. **Confirm** Memory Integrity is on AND FFB still works (re-run the app's FFB test).
 
 ## Rollback (restore original FFB, Memory Integrity off)
 
@@ -32,9 +33,12 @@ WingMan still present. Removing WingMan is required only to enable Memory Integr
    `pnputil /add-driver "backup-drivers\*\*.inf" /install`
 3. Reboot. The G27 rebinds to WingMan and behaves exactly as before.
 
-## Prerequisite for later phases
+## No virtual-device prerequisite
 
-_Formerly this section asked you to install vJoy for the Wreckfest
-(DirectInput) path. vJoy has been removed from the codebase in favor of
-HIDMaestro (see `libs/hidmaestro/README.md`), which needs no kernel driver
-install. No manual prerequisite is required for that path anymore._
+Games read the real G27 directly once it is in native mode, and the app
+commands the wheel (rotation, force feedback, LEDs) over the same HID
+connection at the same time. There is no virtual joystick to install: earlier
+experiments with vJoy and a HIDMaestro virtual device were both dropped in
+favor of this direct-wheel approach. The only thing the driverless real wheel
+cannot receive is a game's own DirectInput force feedback — the app's
+autocenter/damper/friction stand in for that.
