@@ -9,7 +9,22 @@ namespace Logging {
 static CRITICAL_SECTION g_cs;
 static bool g_csInit = false;
 
-static const wchar_t* kLogPath = L"C:\\Users\\jarmo\\logi-sdk-shim.log";
+// Log to the current user's temp directory, resolved at runtime, so the path
+// carries no hardcoded username (e.g. %TEMP%\logi-sdk-shim.log).
+static const wchar_t* LogPath()
+{
+    static wchar_t path[MAX_PATH] = { 0 };
+    if (path[0] == L'\0')
+    {
+        wchar_t tmp[MAX_PATH];
+        DWORD n = GetTempPathW(MAX_PATH, tmp);
+        if (n == 0 || n > MAX_PATH)
+            wcscpy_s(path, MAX_PATH, L"logi-sdk-shim.log"); // fallback: working dir
+        else
+            swprintf_s(path, MAX_PATH, L"%slogi-sdk-shim.log", tmp); // GetTempPathW ends with '\\'
+    }
+    return path;
+}
 
 static void EnsureInit()
 {
@@ -25,7 +40,7 @@ void Log(const char* fmt, ...)
     EnsureInit();
     EnterCriticalSection(&g_cs);
 
-    FILE* f = _wfopen(kLogPath, L"a");
+    FILE* f = _wfopen(LogPath(), L"a");
     if (f)
     {
         SYSTEMTIME st;

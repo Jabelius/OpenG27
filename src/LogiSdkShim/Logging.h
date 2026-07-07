@@ -7,7 +7,7 @@
 
 namespace Logging {
 
-// Fixed path per the shim spec: C:\Users\jarmo\logi-sdk-shim.log
+// Logs to %TEMP%\logi-sdk-shim.log (user temp dir, resolved at runtime).
 void Log(const char* fmt, ...);
 
 } // namespace Logging

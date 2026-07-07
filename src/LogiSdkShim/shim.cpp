@@ -5,7 +5,7 @@
 // LogitechSteeringWheelLib.h) so a game that links/loads the real SDK works
 // unmodified against a real G27 wheel over raw HID (lg4ff protocol),
 // without the Logitech driver/SDK installed. Every call is logged to
-// C:\Users\jarmo\logi-sdk-shim.log so we can confirm whether a given game
+// %TEMP%\logi-sdk-shim.log so we can confirm whether a given game
 // actually calls the SDK, and see with what arguments.
 //
 #include "LogitechSteeringWheelLib.h"
