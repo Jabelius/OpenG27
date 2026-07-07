@@ -34,20 +34,20 @@
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <TextBlock Text="Rotation°:" Width="140" VerticalAlignment="Center"/>
-                    <Slider x:Name="RotationSlider" Minimum="40" Maximum="900" Width="150" TickFrequency="20" ValueChanged="RotationSlider_ValueChanged"/>
-                    <TextBlock x:Name="RotationValueLabel" Text="900" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <Slider x:Name="RotationSlider" Minimum="40" Maximum="900" Width="150" TickFrequency="20" SmallChange="1" ValueChanged="RotationSlider_ValueChanged"/>
+                    <TextBox x:Name="RotationValueLabel" Text="900" Width="55" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=RotationSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <TextBlock Text="Autocenter %:" Width="140" VerticalAlignment="Center"/>
-                    <Slider x:Name="AutocenterSlider" Minimum="0" Maximum="100" Width="150" TickFrequency="10" ValueChanged="AutocenterSlider_ValueChanged"/>
-                    <TextBlock x:Name="AutocenterValueLabel" Text="0" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <Slider x:Name="AutocenterSlider" Minimum="0" Maximum="100" Width="150" TickFrequency="10" SmallChange="1" ValueChanged="AutocenterSlider_ValueChanged"/>
+                    <TextBox x:Name="AutocenterValueLabel" Text="0" Width="55" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=AutocenterSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                     <TextBlock Text="Damper %:" Width="140" VerticalAlignment="Center"/>
-                    <Slider x:Name="DamperSlider" Minimum="0" Maximum="100" Width="150" TickFrequency="10" ValueChanged="DamperSlider_ValueChanged"/>
-                    <TextBlock x:Name="DamperValueLabel" Text="0" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <Slider x:Name="DamperSlider" Minimum="0" Maximum="100" Width="150" TickFrequency="10" SmallChange="1" ValueChanged="DamperSlider_ValueChanged"/>
+                    <TextBox x:Name="DamperValueLabel" Text="0" Width="55" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=DamperSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                 </StackPanel>
 
                 <!-- Game-specific telemetry section: shown only for telemetry-capable formats -->
@@ -69,8 +69,8 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                             <TextBlock Text="Game FFB gain %:" Width="140" VerticalAlignment="Center"
                                        ToolTip="Scales the game's force before it reaches the wheel (on top of Master Gain). 100% = as the game sends it."/>
-                            <Slider x:Name="GameFfbGainSlider" Minimum="0" Maximum="150" Width="150" TickFrequency="10" ValueChanged="GameFfbGainSlider_ValueChanged"/>
-                            <TextBlock x:Name="GameFfbGainValueLabel" Text="100" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            <Slider x:Name="GameFfbGainSlider" Minimum="0" Maximum="150" Width="150" TickFrequency="10" SmallChange="1" ValueChanged="GameFfbGainSlider_ValueChanged"/>
+                            <TextBox x:Name="GameFfbGainValueLabel" Text="100" Width="55" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=GameFfbGainSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                         </StackPanel>
 
                         <CheckBox x:Name="GameFfbInvertCheckBox" Content="Invert force direction" Margin="0,0,0,8"

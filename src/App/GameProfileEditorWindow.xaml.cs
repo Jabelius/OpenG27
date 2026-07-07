@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using OpenG27FFB.Core;
 
 namespace OpenG27FFB.App;
@@ -144,6 +146,44 @@ public partial class GameProfileEditorWindow : Window
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
         GameFfbGainValueLabel.Text = ((int)Math.Round(e.NewValue)).ToString();
+    }
+
+    // --- Editable value boxes (type an exact value next to each slider) ---
+    // Each value TextBox's Tag is bound to its slider; committing parses the
+    // text, clamps to the slider's range, and sets slider.Value — which fires
+    // the slider's ValueChanged to re-format the box. All four fields are integers.
+
+    private void ValueBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox tb) tb.SelectAll();
+    }
+
+    private void ValueBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && sender is TextBox tb)
+        {
+            CommitValueBox(tb);
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    private void ValueBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox tb) CommitValueBox(tb);
+    }
+
+    private static void CommitValueBox(TextBox tb)
+    {
+        if (tb.Tag is not Slider slider) return;
+
+        var cleaned = new string((tb.Text ?? string.Empty).Where(c => char.IsDigit(c) || c is '.' or ',' or '-').ToArray())
+            .Replace(',', '.');
+        if (double.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out double v))
+            slider.Value = Math.Clamp(v, slider.Minimum, slider.Maximum);
+
+        // Re-sync (covers a failed parse or an unchanged value that didn't fire ValueChanged).
+        tb.Text = ((int)Math.Round(slider.Value)).ToString();
     }
 
     private void OkButton_Click(object sender, RoutedEventArgs e)
