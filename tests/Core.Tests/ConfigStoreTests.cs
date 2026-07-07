@@ -202,6 +202,56 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_defaults_telemetry_and_game_ffb_fields_for_back_compat()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{ \"RotationDeg\": 720 }");
+
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        // Telemetry on by default; port defaults to WF2's 23123.
+        Assert.True(config.TelemetryEnabled);
+        Assert.Equal(23123, config.TelemetryPort);
+        // Game FFB OFF by default (safety); gain 100; invert off.
+        Assert.False(config.GameFfbEnabled);
+        Assert.Equal(100, config.GameFfbGain);
+        Assert.False(config.GameFfbInvert);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_telemetry_and_game_ffb_fields()
+    {
+        var original = new DeviceConfig
+        {
+            TelemetryEnabled = false,
+            TelemetryPort = 24000,
+            GameFfbEnabled = true,
+            GameFfbGain = 130,
+            GameFfbInvert = true,
+        };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.False(loaded.TelemetryEnabled);
+        Assert.Equal(24000, loaded.TelemetryPort);
+        Assert.True(loaded.GameFfbEnabled);
+        Assert.Equal(130, loaded.GameFfbGain);
+        Assert.True(loaded.GameFfbInvert);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_GameTelemetry_rpm_led_source()
+    {
+        var original = new DeviceConfig { RpmLedSource = RpmLedSource.GameTelemetry };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(RpmLedSource.GameTelemetry, loaded.RpmLedSource);
+    }
+
+    [Fact]
     public void Save_then_load_round_trips_per_pedal_deadzone()
     {
         var original = new DeviceConfig

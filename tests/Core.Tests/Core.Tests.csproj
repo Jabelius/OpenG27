@@ -18,4 +18,13 @@
     <ProjectReference Include="..\..\src\Core\Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Golden telemetry fixture(s) copied next to the test assembly so tests
+         can load them via AppContext.BaseDirectory at runtime. -->
+    <None Include="fixtures\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>fixtures\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </None>
+  </ItemGroup>
+
 </Project>

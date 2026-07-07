@@ -83,4 +83,50 @@ public sealed class DeviceConfig
     /// config JSON deserializes to <see cref="RpmLedSource.Manual"/>.
     /// </summary>
     public RpmLedSource RpmLedSource { get; set; } = RpmLedSource.Manual;
+
+    // ---- Wreckfest 2 UDP telemetry -----------------------------------------
+
+    /// <summary>
+    /// When true, the app listens for Wreckfest 2 "Pino" UDP telemetry so the
+    /// rev-LEDs (via <see cref="OpenG27FFB.Core.RpmLedSource.GameTelemetry"/>)
+    /// and the opt-in Game-FFB path can use live game data. Missing from older
+    /// config JSON deserializes to <c>true</c> (the property initializer
+    /// default), since System.Text.Json only overwrites properties present in
+    /// the JSON.
+    /// </summary>
+    public bool TelemetryEnabled { get; set; } = true;
+
+    /// <summary>
+    /// UDP port the telemetry listener binds on loopback. Must match WF2's
+    /// savegame telemetry config.json (udp port, default 23123). Missing from
+    /// older config JSON deserializes to
+    /// <see cref="TelemetryListener.DefaultPort"/>.
+    /// </summary>
+    public int TelemetryPort { get; set; } = TelemetryListener.DefaultPort;
+
+    /// <summary>
+    /// OPT-IN: when true (and telemetry is running and the wheel is connected),
+    /// the game's own force (InputExtended.ffbForce) is streamed to the wheel
+    /// as constant force — real collision/gravel/steering feel. DEFAULT false
+    /// for safety: the user opts in and tests carefully. Missing from older
+    /// config JSON deserializes to <c>false</c>.
+    /// </summary>
+    public bool GameFfbEnabled { get; set; } = false;
+
+    /// <summary>
+    /// Game-FFB strength as a percentage (0..150, default 100) applied on top
+    /// of <see cref="MasterGain"/> when scaling <c>ffbForce</c> to the
+    /// constant-force byte. Missing from older config JSON deserializes to 100
+    /// (the property initializer default), since System.Text.Json only
+    /// overwrites properties present in the JSON.
+    /// </summary>
+    public int GameFfbGain { get; set; } = 100;
+
+    /// <summary>
+    /// Flips the sign of the streamed game force. The game's ffbForce sign
+    /// convention may not match the G27's constant-force direction on real
+    /// hardware, so this lets the user correct it without a rebuild. Missing
+    /// from older config JSON deserializes to <c>false</c>.
+    /// </summary>
+    public bool GameFfbInvert { get; set; } = false;
 }

@@ -47,6 +47,35 @@ public partial class MainWindow : Window
     // changes rather than every ~30 Hz tick. -1 = "unknown", forces the next write.
     private int _lastLedMask = -1;
 
+    // ---- Wreckfest 2 UDP telemetry ---------------------------------------
+    //
+    // The listener runs its receive loop on a background thread; each Main
+    // packet is stashed under _telemetryLock (no UI touch) and consumed by the
+    // ~30 Hz UiTimer_Tick, mirroring how raw wheel reports are handed off. This
+    // keeps every wheel write on the UI thread and avoids racing the game-FFB
+    // WheelOutput between threads.
+    private TelemetryListener? _telemetry;
+    private bool _telemetryRunning;
+
+    private readonly object _telemetryLock = new();
+    private Wf2Telemetry _latestTelemetry;
+    private bool _haveTelemetry;
+    private DateTime _lastTelemetryUtc;
+
+    // Opt-in Game-FFB: streams the game's own ffbForce to the wheel as constant
+    // force, routed through Core's WheelOutput for clamp/slew/watchdog safety.
+    private WheelOutput? _gameFfbOutput;
+
+    // Game-FFB safety tuning. A moderate slew still lets collision jolts come
+    // through quickly (full deflection in ~3 ticks at 30 Hz) but can never snap
+    // instantly to full reverse; the watchdog centers the wheel if updates stop.
+    private const double GameFfbMaxSlew = 0.35;
+    private const int GameFfbWatchdogMs = 250;
+
+    // Telemetry older than this is treated as "no signal" (game paused/closed),
+    // so the LEDs blank and the game force ramps back to center.
+    private const double TelemetryStaleMs = 500.0;
+
     // ---- Per-game profiles / auto-detection ------------------------------
     private List<GameProfile> _gameProfiles = GameProfileStore.Load();
     private readonly GameDetector _gameDetector;
@@ -143,6 +172,8 @@ public partial class MainWindow : Window
         _gameDetector.GameActivated += (_, profile) => Dispatcher.Invoke(() => OnGameActivated(profile));
         _gameDetector.GameDeactivated += (_, profile) => Dispatcher.Invoke(() => OnGameDeactivated(profile));
         _gameDetector.Start();
+
+        StartTelemetry();
 
         if (_config.AutoConnectOnStartup)
             _ = AutoConnectOnStartupAsync();
@@ -364,7 +395,11 @@ public partial class MainWindow : Window
             // map that input's live value onto the LED bar so the wheel's lights
             // work as a meter even in games that don't drive the LEDs. Steering
             // uses its absolute deflection (center = off, full lock = all lit).
-            if (_config.RpmLedSource != RpmLedSource.Manual)
+            // Only the input-axis sources map from the wheel report here;
+            // Manual is slider-driven and GameTelemetry is handled in
+            // ProcessTelemetryTick() from live game RPM.
+            if (_config.RpmLedSource is RpmLedSource.Throttle or RpmLedSource.Brake
+                or RpmLedSource.Clutch or RpmLedSource.Steering)
                 ApplyAxisLeds(_config.RpmLedSource switch
                 {
                     RpmLedSource.Throttle => throttle,
@@ -374,6 +409,10 @@ public partial class MainWindow : Window
                     _ => 0.0
                 });
         }
+
+        // Drive telemetry-based LEDs, game FFB and the status readout every
+        // tick, independent of whether a wheel input report arrived.
+        ProcessTelemetryTick();
 
         if (_activeWizard != WizardKind.None && state is { } wizardState)
             FeedWizardSample(wizardState);
@@ -414,6 +453,9 @@ public partial class MainWindow : Window
 
     private void DisconnectButton_Click(object sender, RoutedEventArgs e)
     {
+        // Tear down game-FFB output while the transport is still valid (its
+        // Dispose writes a Stop + center to the wheel).
+        DisposeGameFfbOutput();
         _device.Disconnect();
         StatusText.Text = "Disconnected";
         ConnectButton.IsEnabled = true;
@@ -1003,6 +1045,191 @@ public partial class MainWindow : Window
         RefreshAppliedSettingsReadout();
     }
 
+    // ---- Wreckfest 2 telemetry: lifecycle + per-tick consumption ------------
+
+    /// <summary>
+    /// Starts the UDP telemetry listener when <see cref="DeviceConfig.TelemetryEnabled"/>
+    /// is on. A bind failure (e.g. port already in use) is surfaced to the
+    /// status line via the listener's own StatusChanged event rather than
+    /// thrown, so the app keeps running.
+    /// </summary>
+    private void StartTelemetry()
+    {
+        StopTelemetry();
+
+        if (!_config.TelemetryEnabled)
+        {
+            _telemetryRunning = false;
+            return;
+        }
+
+        _telemetry = new TelemetryListener(_config.TelemetryPort);
+        _telemetry.MainReceived += OnTelemetryMainReceived; // background thread
+        _telemetry.StatusChanged += msg => Dispatcher.Invoke(() => StatusText.Text = msg);
+        _telemetry.Start();
+        _telemetryRunning = _telemetry.IsRunning;
+    }
+
+    /// <summary>Stops and disposes the telemetry listener (and the game-FFB output it feeds). Safe to call repeatedly.</summary>
+    private void StopTelemetry()
+    {
+        // Game FFB is only meaningful while telemetry is running.
+        DisposeGameFfbOutput();
+
+        if (_telemetry is { } t)
+        {
+            t.MainReceived -= OnTelemetryMainReceived;
+            t.Stop();
+            t.Dispose();
+        }
+        _telemetry = null;
+        _telemetryRunning = false;
+
+        lock (_telemetryLock)
+        {
+            _haveTelemetry = false;
+        }
+    }
+
+    /// <summary>Runs on the listener's background receive thread — stash only, no UI access.</summary>
+    private void OnTelemetryMainReceived(Wf2Telemetry data)
+    {
+        lock (_telemetryLock)
+        {
+            _latestTelemetry = data;
+            _haveTelemetry = true;
+            _lastTelemetryUtc = DateTime.UtcNow;
+        }
+    }
+
+    /// <summary>
+    /// Per-UI-tick consumption of the latest telemetry: refreshes the Monitor
+    /// status readout, drives the rev-LEDs when the LED source is
+    /// <see cref="RpmLedSource.GameTelemetry"/>, and streams the game force to
+    /// the wheel when Game-FFB is enabled. All wheel writes happen here on the
+    /// UI thread.
+    /// </summary>
+    private void ProcessTelemetryTick()
+    {
+        EnsureGameFfbOutput();
+
+        Wf2Telemetry data;
+        bool have;
+        DateTime lastUtc;
+        long packetCount = _telemetry?.PacketCount ?? 0;
+        long mainCount = _telemetry?.MainPacketCount ?? 0;
+        lock (_telemetryLock)
+        {
+            data = _latestTelemetry;
+            have = _haveTelemetry;
+            lastUtc = _lastTelemetryUtc;
+        }
+
+        double ageMs = have ? (DateTime.UtcNow - lastUtc).TotalMilliseconds : double.MaxValue;
+        bool fresh = have && ageMs < TelemetryStaleMs;
+
+        UpdateTelemetryStatusReadout(data, have, fresh, packetCount, mainCount);
+
+        // Rev-LEDs from real engine RPM (shift indicator).
+        if (_config.RpmLedSource == RpmLedSource.GameTelemetry)
+        {
+            if (fresh)
+            {
+                double span = Math.Max(1, data.RpmRedline - data.RpmIdle);
+                double v = Math.Clamp((data.Rpm - data.RpmIdle) / span, 0.0, 1.0);
+                ApplyAxisLeds(v);
+            }
+            else
+            {
+                RpmLedValueLabel.Text = "--"; // no signal
+            }
+        }
+
+        // Opt-in Game-FFB: feed the WheelOutput every tick. When telemetry is
+        // fresh and enabled we command the mapped game force; otherwise we
+        // command center (0) so the slew limiter ramps the wheel back rather
+        // than leaving a force stuck if the game pauses/closes.
+        if (_gameFfbOutput is { } ffb)
+        {
+            double target = (fresh && _config.GameFfbEnabled) ? MapGameFfbForce(data) : 0.0;
+            try { ffb.SetForce(target); }
+            catch (Exception ex) { StatusText.Text = $"Game FFB write failed: {ex.Message}"; }
+        }
+    }
+
+    /// <summary>
+    /// Maps the signed, normalized game force to the [-1,1] torque the
+    /// <see cref="WheelOutput"/> expects: optional sign invert, then Game-FFB
+    /// gain and master gain. <see cref="WheelOutput.SetForce"/> clamps and
+    /// converts to the constant-force byte (128 = center).
+    /// </summary>
+    private double MapGameFfbForce(Wf2Telemetry data)
+    {
+        double f = data.FfbForce;
+        if (_config.GameFfbInvert) f = -f;
+        return f * (_config.GameFfbGain / 100.0) * _config.MasterGain;
+    }
+
+    /// <summary>
+    /// Creates the game-FFB <see cref="WheelOutput"/> when it should be active
+    /// (enabled + telemetry running + wheel connected) and disposes it when it
+    /// shouldn't. Intentionally does NOT call <see cref="WheelOutput.Init"/> —
+    /// rotation/spring are managed by the app's own Settings path.
+    /// </summary>
+    private void EnsureGameFfbOutput()
+    {
+        bool shouldRun = _config.GameFfbEnabled && _telemetryRunning && _device.Transport is not null;
+
+        if (shouldRun && _gameFfbOutput is null && _device.Transport is { } t)
+        {
+            _gameFfbOutput = new WheelOutput(t, new WheelOutputOptions(GameFfbMaxSlew, GameFfbWatchdogMs, _config.RotationDeg));
+        }
+        else if (!shouldRun && _gameFfbOutput is not null)
+        {
+            DisposeGameFfbOutput();
+        }
+    }
+
+    /// <summary>
+    /// Disposes the game-FFB output (which stops effects and ramps the constant
+    /// force back to center), then re-applies the persistent autocenter/damper/
+    /// friction the Stop() cleared — so turning Game-FFB off leaves the wheel in
+    /// the state the Settings tab expects, not dead.
+    /// </summary>
+    private void DisposeGameFfbOutput()
+    {
+        WheelOutput? ffb = _gameFfbOutput;
+        _gameFfbOutput = null;
+        if (ffb is null) return;
+
+        try { ffb.Dispose(); } catch { /* transport may already be gone on disconnect */ }
+        ApplyPersistentFfbSettings(); // no-op if disconnected
+    }
+
+    /// <summary>Compact WF2 telemetry status shown on the Monitor tab.</summary>
+    private void UpdateTelemetryStatusReadout(Wf2Telemetry data, bool have, bool fresh, long packetCount, long mainCount)
+    {
+        if (!_config.TelemetryEnabled)
+        {
+            TelemetryStatusLabel.Text = "Telemetry disabled (enable it in Settings).";
+            return;
+        }
+
+        if (!_telemetryRunning)
+        {
+            TelemetryStatusLabel.Text = $"Telemetry NOT listening (port {_config.TelemetryPort} — bind failed?).";
+            return;
+        }
+
+        string signal = fresh ? "receiving" : (have ? "stale (game paused/closed?)" : "waiting for game...");
+        string live = have
+            ? $"rpm {data.Rpm} / max {data.RpmMax} / redline {data.RpmRedline} | ffbForce {data.FfbForce:F3} | game FFB {(data.FfbEnabled ? "on" : "off")}"
+            : "no data yet";
+
+        TelemetryStatusLabel.Text =
+            $"Port {_config.TelemetryPort} — {signal}  |  packets {packetCount} (main {mainCount})  |  {live}";
+    }
+
     /// <summary>
     /// One global "Pedal sensitivity" slider drives all three pedals'
     /// <see cref="PedalCalibration.Sensitivity"/> gamma exponent — the fix
@@ -1344,6 +1571,88 @@ public partial class MainWindow : Window
         _config.AutoConnectOnStartup = AutoConnectOnStartupCheckBox.IsChecked == true;
     }
 
+    // ---- Settings: WF2 telemetry + Game-FFB (live-apply + debounced save) ----
+
+    private void TelemetryEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        _config.TelemetryEnabled = TelemetryEnabledCheckBox.IsChecked == true;
+        StartTelemetry(); // (re)start or stop the listener to match
+        ShowLiveApplied(_config.TelemetryEnabled ? "Telemetry enabled" : "Telemetry disabled");
+        SchedulePersist();
+    }
+
+    /// <summary>Enter commits the typed UDP port and restarts the listener.</summary>
+    private void TelemetryPortBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitTelemetryPort();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    private void TelemetryPortBox_LostFocus(object sender, RoutedEventArgs e) => CommitTelemetryPort();
+
+    /// <summary>
+    /// Parses/clamps the telemetry port box to a valid range, restarts the
+    /// listener on the new port, and debounce-persists. Re-syncs the box text
+    /// so an invalid entry snaps back to the authoritative value.
+    /// </summary>
+    private void CommitTelemetryPort()
+    {
+        if (!IsInitialized) return;
+
+        if (int.TryParse(TelemetryPortBox.Text, out int port))
+        {
+            port = Math.Clamp(port, 1, 65535);
+            if (port != _config.TelemetryPort)
+            {
+                _config.TelemetryPort = port;
+                StartTelemetry();
+                ShowLiveApplied($"Telemetry port {port} applied");
+                SchedulePersist();
+            }
+        }
+
+        TelemetryPortBox.Text = _config.TelemetryPort.ToString();
+    }
+
+    private void GameFfbEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        _config.GameFfbEnabled = GameFfbEnabledCheckBox.IsChecked == true;
+
+        // EnsureGameFfbOutput (called each telemetry tick) creates/tears down
+        // the WheelOutput to match; disabling immediately centers the wheel.
+        if (!_config.GameFfbEnabled)
+            DisposeGameFfbOutput();
+
+        ShowLiveApplied(_config.GameFfbEnabled ? "Game FFB ON — test carefully" : "Game FFB off");
+        SchedulePersist();
+    }
+
+    private void GameFfbGainSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        int pct = (int)Math.Round(e.NewValue);
+        GameFfbGainValueLabel.Text = $"{pct}%";
+        _config.GameFfbGain = pct;
+        // No wheel write here — the mapped force is recomputed from _config on
+        // the next telemetry tick, so the new gain is "live" immediately.
+        ShowLiveApplied($"Game FFB gain {pct}% applied");
+        SchedulePersist();
+    }
+
+    private void GameFfbInvertCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        _config.GameFfbInvert = GameFfbInvertCheckBox.IsChecked == true;
+        ShowLiveApplied(_config.GameFfbInvert ? "Game FFB inverted" : "Game FFB normal sign");
+        SchedulePersist();
+    }
+
     private void SaveConfigButton_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -1387,6 +1696,12 @@ public partial class MainWindow : Window
         ClutchDeadzoneSlider.Value = _config.Clutch.Deadzone * 100.0;
         RpmLedSlider.Value = _config.RpmLedPercent;
         AutoConnectOnStartupCheckBox.IsChecked = _config.AutoConnectOnStartup;
+
+        TelemetryEnabledCheckBox.IsChecked = _config.TelemetryEnabled;
+        TelemetryPortBox.Text = _config.TelemetryPort.ToString();
+        GameFfbEnabledCheckBox.IsChecked = _config.GameFfbEnabled;
+        GameFfbGainSlider.Value = _config.GameFfbGain;
+        GameFfbInvertCheckBox.IsChecked = _config.GameFfbInvert;
 
         SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
         SteeringLeftCapturedLabel.Text = _config.Steering.Left.ToString("X4");
@@ -1548,6 +1863,10 @@ public partial class MainWindow : Window
             _persistDebounceTimer.Stop();
             try { ConfigStore.Save(_config); } catch { /* best effort on shutdown */ }
         }
+
+        // Stop telemetry (also disposes the game-FFB output while the wheel
+        // transport is still valid) before disconnecting the device.
+        StopTelemetry();
 
         _gameDetector.Stop();
         _gameDetector.Dispose();
