@@ -138,9 +138,9 @@ HID-compliant game controller** with no warning. Then OpenG27 connects (and a
    **Published Name** (`oemNN.inf`) whose **Provider** is `Logitech`.
 2. Remove each. Try `pnputil /delete-driver oemNN.inf /uninstall`; if it refuses
    ("in use"), use `pnputil /delete-driver oemNN.inf /force` (without
-   `/uninstall`). If pnputil says *"not an installed OEM INF file"* or otherwise
-   won't remove it, use **DISM** instead: `dism /online /remove-driver
-   /driver:oemNN.inf`.
+   `/uninstall`). If a package won't budge, don't fight it — the Device Manager
+   step below (uninstall the device with "delete driver software") clears the
+   binding that matters.
 3. In Device Manager (**View → Show hidden devices**), for the wheel *and* any
    hidden Logitech / WingMan Virtual HID entries: right-click → **Uninstall
    device**, tick **"Delete the driver software"**. Then **reboot**.
