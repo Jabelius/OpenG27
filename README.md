@@ -62,18 +62,22 @@ dotnet build OpenG27.sln -c Release
 dotnet test  OpenG27.sln -c Release
 ```
 
-Self-contained single-file release build:
+Self-contained release build (a folder, shipped as a zip):
 
 ```
-dotnet publish src/App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish src/App -c Release -r win-x64 --self-contained
 ```
 
-The published `.exe` under `src/App/bin/Release/net9.0-windows/win-x64/publish/`
-runs standalone.
+The `publish/` folder under `src/App/bin/Release/net9.0-windows/win-x64/`
+contains `OpenG27.App.exe` plus its runtime — zip the folder for distribution.
 
-> **SmartScreen:** release builds are unsigned, so Windows SmartScreen will warn
-> on first run — click **More info → Run anyway**. (Code signing would remove
-> this but isn't set up.)
+> **Not single-file:** a self-contained *single-file* exe unpacks ~120 MB to a
+> temp folder on first launch, which antivirus then real-time-scans — making the
+> first start take minutes. The folder build starts instantly, so releases ship
+> as a zipped folder, not one exe.
+>
+> **SmartScreen:** builds are unsigned, so the first run may warn — click
+> **More info → Run anyway** (or Unblock the downloaded zip in Properties first).
 
 ## Credits
 
