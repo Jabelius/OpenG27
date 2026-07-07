@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:logic="clr-namespace:OpenG27.App.Logic"
-        Title="OpenG27 Diagnostic Monitor" Height="900" Width="1100"
+        Title="OpenG27" Height="900" Width="1100"
+        Icon="icon.ico"
         FontFamily="Consolas">
     <Window.Resources>
         <logic:RpmLedSourceLabelConverter x:Key="RpmLedSourceLabelConverter"/>

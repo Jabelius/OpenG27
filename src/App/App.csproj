@@ -9,7 +9,13 @@
     <RootNamespace>OpenG27.App</RootNamespace>
     <AssemblyName>OpenG27.App</AssemblyName>
     <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Bundled so the window titlebar/taskbar icon can reference it too. -->
+    <Resource Include="icon.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="HidSharp" Version="2.6.4" />
