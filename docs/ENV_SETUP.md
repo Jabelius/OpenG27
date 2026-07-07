@@ -114,3 +114,44 @@ HIDMaestro virtual device were both dropped in favor of this direct approach. Th
 only thing the driverless wheel can't receive is a game's *own* DirectInput force
 feedback; OpenG27's autocenter/damper/friction (and, for Wreckfest 2, telemetry-
 driven force) stand in for that.
+
+---
+
+## Troubleshooting: OpenG27 says "G27 not found" (leftover Logitech drivers)
+
+By far the most common problem on a machine that has (or ever had) **Logitech
+Gaming Software (LGS)** or **G HUB**: their driver stack (WingMan `wm*.inf` —
+`wmbenum`/`wmjoyhid`/`wmvirhid` — and/or LGS `lgjoyhid.inf`) stays bound to the
+wheel and prevents Windows' generic HID driver from taking over. OpenG27 talks
+to the wheel over generic HID, so until the wheel is a plain **"HID-compliant
+game controller"**, it can't connect. Symptoms: "G27 not found", or in Device
+Manager the wheel appears under **Other devices**, or with a ⚠ / **Code 18**
+("reinstall the drivers"), or under a Logitech-specific driver.
+
+**Goal:** get the wheel to show in Device Manager as **Human Interface Devices →
+HID-compliant game controller** with no warning. Then OpenG27 connects (and a
+`PID_C294` / "Driving Force" listing is *normal* — the app switches it to native
+`C29B` on Connect).
+
+1. **Uninstalling the LGS/G HUB *app* is not enough** — its drivers linger. In an
+   admin Command Prompt, list them: `pnputil /enum-drivers`, and note every
+   **Published Name** (`oemNN.inf`) whose **Provider** is `Logitech`.
+2. Remove each. Try `pnputil /delete-driver oemNN.inf /uninstall`; if it refuses
+   ("in use"), use `pnputil /delete-driver oemNN.inf /force` (without
+   `/uninstall`). If pnputil says *"not an installed OEM INF file"* or otherwise
+   won't remove it, use **DISM** instead: `dism /online /remove-driver
+   /driver:oemNN.inf`.
+3. In Device Manager (**View → Show hidden devices**), for the wheel *and* any
+   hidden Logitech / WingMan Virtual HID entries: right-click → **Uninstall
+   device**, tick **"Delete the driver software"**. Then **reboot**.
+4. Plug the wheel back in. If it lands in **Other devices** or won't start,
+   force the generic driver: right-click the device → **Update driver → Browse →
+   Let me pick from a list → (Show All Devices) → USB Input Device** /
+   **HID-compliant game controller**. Repeat / reboot until it shows cleanly as
+   **HID-compliant game controller**.
+5. Open OpenG27 → the wheel should auto-select in the **Device** dropdown →
+   **Connect**. If auto-detect misses it, pick the `VID_046D` entry manually and
+   Connect.
+
+The wheel hardware is fine throughout — this model connects driverless on a
+clean PC; the fight is purely removing the old Logitech driver binding.
