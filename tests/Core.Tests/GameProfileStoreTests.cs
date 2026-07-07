@@ -196,7 +196,7 @@ public class GameProfileStoreTests : IDisposable
         Assert.True(preset.IsTelemetryCapable);
         Assert.True(preset.GameFfbEnabled);
         Assert.Equal(100, preset.GameFfbGain);
-        Assert.False(preset.GameFfbInvert);
+        Assert.True(preset.GameFfbInvert); // WF2 ffbForce sign is opposite the G27 constant-force direction.
         Assert.True(preset.AutoRangeFromGame);
         Assert.True(preset.LedsFromTelemetryRpm);
 

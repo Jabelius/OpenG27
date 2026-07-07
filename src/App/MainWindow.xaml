@@ -42,10 +42,6 @@
                             <TextBlock x:Name="AppliedSettingsLabel" Text="Range 900°  |  Autocenter 0%  |  Damper 0%  |  Friction 0%  |  Gain 100%  |  RPM LEDs 0%" Margin="6" FontWeight="Bold"/>
                         </GroupBox>
 
-                        <!-- Wreckfest 2 UDP telemetry status -->
-                        <GroupBox Header="WRECKFEST 2 TELEMETRY" Margin="0,0,0,8">
-                            <TextBlock x:Name="TelemetryStatusLabel" Text="Telemetry starting..." Margin="6" TextWrapping="Wrap"/>
-                        </GroupBox>
 
                         <!-- Decoded -->
                         <GroupBox Header="LIVE DECODED — Steering / Throttle / Brake / Clutch (remap + calibration + sensitivity applied)" Margin="0,0,0,8">
@@ -328,10 +324,6 @@
                         </StackPanel>
                     </GroupBox>
 
-                    <GroupBox Header="WRECKFEST 2 TELEMETRY / GAME FFB" Margin="0,0,0,8">
-                        <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="6"
-                                   Text="Telemetry, Game force feedback, auto-range and RPM-driven LEDs are now per-game settings — configure them on the game's profile in the Profiles tab (Edit → 'Telemetry (game-specific)'). They only run while that game is detected. Live telemetry status is shown on the Monitor tab."/>
-                    </GroupBox>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -345,6 +337,8 @@
                                        Text="Set each game's rotation to match the number you set inside that game. When a configured game's process is running, its rotation/autocenter/damper are applied to the wheel automatically; when it closes, the app's own Settings values are restored."/>
 
                             <TextBlock x:Name="ActiveProfileLabel" Text="Active: none" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                            <TextBlock x:Name="TelemetryStatusLabel" Text="Telemetry: idle — starts automatically when a telemetry-capable game (e.g. Wreckfest 2) is detected running." Margin="0,0,0,8" TextWrapping="Wrap" Foreground="Gray"/>
 
                             <ListBox x:Name="ProfilesList" Height="220" Margin="0,0,0,8">
                                 <ListBox.ItemTemplate>

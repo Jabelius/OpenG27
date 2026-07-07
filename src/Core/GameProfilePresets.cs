@@ -21,7 +21,7 @@ public static class GameProfilePresets
         TelemetryFormat: TelemetryFormat.WreckfestPino,
         GameFfbEnabled: true,
         GameFfbGain: 100,
-        GameFfbInvert: false,
+        GameFfbInvert: true, // WF2's ffbForce sign is opposite the G27 constant-force direction; verified on hardware.
         AutoRangeFromGame: true,
         LedsFromTelemetryRpm: true);
 
