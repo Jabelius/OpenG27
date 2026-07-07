@@ -1,56 +1,116 @@
-# Environment Setup — Memory Integrity + user-mode G27 FFB
+# Environment setup — remove WingMan & turn on Memory Integrity
 
-The G27's stock force feedback comes from the 2010 WingMan kernel drivers
-(`WmBEnum.sys`, `WmXlCore.sys`, `WmFilter.sys`, `WmHidLo.sys`, `WmVirHid.sys`;
-packages `oem64`/`oem65`/`oem66`), which are **HVCI-incompatible** and block
-Windows Memory Integrity. OpenG27 replaces them with user-mode HID FFB, so
-these drivers can be removed and Memory Integrity turned on.
+The Logitech G27's stock force feedback is driven by the 2010 **WingMan** kernel
+drivers (`WmBEnum.sys`, `WmXlCore.sys`, `WmFilter.sys`, `WmHidLo.sys`,
+`WmVirHid.sys`). Those drivers are **not HVCI-compatible**, so Windows will not
+let you turn on **Memory Integrity** (Core Isolation) while they're installed.
 
-**Validated:** user-mode FFB works on this G27 (Phase 0 gate passed) — even with
-WingMan still present. Removing WingMan is required only to enable Memory Integrity.
+OpenG27 provides the wheel's force feedback entirely in user mode (no kernel
+driver), so you can **remove WingMan** and **turn Memory Integrity on** while
+keeping full force feedback. Everything below is reversible (see
+[Rollback](#rollback)).
 
-## Steps (all reversible)
+> You do **not** need any Logitech software (LGS/G HUB) installed. Windows'
+> built-in generic HID driver handles the wheel as an input device; OpenG27
+> handles force feedback, calibration, LEDs, etc.
 
-Run these in an **Administrator** command prompt.
+---
 
-1. **Find the WingMan oem numbers** — `pnputil /enum-drivers` and note the
-   `oemNN.inf` names whose Provider is Logitech and Original Name is a `wm*.inf`
-   (typically `wmjoyhid.inf`, `wmvirhid.inf`, `wmbenum.inf`). On this machine they
-   were `oem64/oem65/oem66`; substitute whatever yours are below.
-2. **Back up the driver packages** (so removal is reversible):
+## 1. Open an Administrator Command Prompt
+
+Press **Start**, type `cmd`, right-click **Command Prompt**, choose **Run as
+administrator**. All the `pnputil` commands below must run here.
+
+## 2. Find the WingMan driver packages
+
+List the installed drivers:
+
+```
+pnputil /enum-drivers
+```
+
+Scroll through the output and find the entries whose **Provider Name** is
+`Logitech` and whose **Original Name** is a `wm*.inf` (usually `wmjoyhid.inf`,
+`wmvirhid.inf`, and `wmbenum.inf`). Each has a **Published Name** like `oemNN.inf`.
+An entry looks like this:
+
+```
+Published Name:     oem64.inf
+Original Name:      wmjoyhid.inf
+Provider Name:      Logitech
+Class Name:         ...
+```
+
+Note the three `oemNN.inf` numbers. On the reference machine they were
+`oem64` / `oem65` / `oem66` — **yours may differ**, so use the numbers you see in
+the commands below.
+
+## 3. Back up the packages (so removal is reversible)
+
+From the admin prompt (creates a `backup-drivers` folder in the current directory):
+
+```
+pnputil /export-driver oem64.inf backup-drivers
+pnputil /export-driver oem65.inf backup-drivers
+pnputil /export-driver oem66.inf backup-drivers
+```
+
+Confirm three package folders appear under `backup-drivers\`.
+
+## 4. Remove the WingMan drivers
+
+```
+pnputil /delete-driver oem64.inf /uninstall /force
+pnputil /delete-driver oem65.inf /uninstall /force
+pnputil /delete-driver oem66.inf /uninstall /force
+```
+
+## 5. Reboot.
+
+## 6. Confirm force feedback still works
+
+Launch **OpenG27**, click **Connect**, open the **Monitor** tab's **FFB test
+panel**, and drag the constant-force slider. The wheel should push left/right and
+self-center. (The wheel now runs on Windows' generic HID driver + OpenG27's
+user-mode force feedback.)
+
+## 7. Turn on Memory Integrity
+
+**Settings → Privacy & security → Windows Security → Device security →
+Core isolation → Memory integrity → On**, then **reboot**.
+
+> If Memory Integrity won't turn on and shows an **"incompatible drivers"**
+> warning, click it to see the list. If any `Wm*.sys` (WingMan) driver is still
+> listed, step 4 didn't fully remove it — re-check the oem numbers and repeat.
+> Other unrelated drivers may also block it; those are separate from WingMan.
+
+## 8. Final check
+
+After the reboot, confirm Memory Integrity shows **On** *and* force feedback
+still works (repeat step 6).
+
+---
+
+## Rollback
+
+To restore the original WingMan force feedback and turn Memory Integrity off:
+
+1. Turn **Memory Integrity → Off** (Core isolation), reboot if prompted.
+2. Re-add the backed-up drivers from an admin prompt (point it at the
+   `backup-drivers` folder from step 3):
    ```
-   pnputil /export-driver oem64.inf backup-drivers
-   pnputil /export-driver oem65.inf backup-drivers
-   pnputil /export-driver oem66.inf backup-drivers
+   pnputil /add-driver "backup-drivers\*\*.inf" /install
    ```
-3. **Remove the drivers:**
-   ```
-   pnputil /delete-driver oem64.inf /uninstall /force
-   pnputil /delete-driver oem65.inf /uninstall /force
-   pnputil /delete-driver oem66.inf /uninstall /force
-   ```
-4. **Reboot.**
-5. **Re-test FFB** on the now generic-HID G27: launch the app
-   (`dotnet run --project src\App`), Connect, and use the Monitor tab's FFB
-   test panel. Confirm the wheel still pushes L/R and self-centers.
-6. **Enable Memory Integrity** — Settings → Privacy & security → Windows Security
-   → Device security → Core isolation → Memory integrity → **On**. Reboot.
-7. **Confirm** Memory Integrity is on AND FFB still works (re-run the app's FFB test).
-
-## Rollback (restore original FFB, Memory Integrity off)
-
-1. Turn Memory Integrity **Off** (if on).
-2. Re-add the backed-up drivers (admin):
-   `pnputil /add-driver "backup-drivers\*\*.inf" /install`
-   (points at the `backup-drivers` folder created in step 2 above)
 3. Reboot. The G27 rebinds to WingMan and behaves exactly as before.
+
+---
 
 ## No virtual-device prerequisite
 
-Games read the real G27 directly once it is in native mode, and the app
-commands the wheel (rotation, force feedback, LEDs) over the same HID
-connection at the same time. There is no virtual joystick to install: earlier
-experiments with vJoy and a HIDMaestro virtual device were both dropped in
-favor of this direct-wheel approach. The only thing the driverless real wheel
-cannot receive is a game's own DirectInput force feedback — the app's
-autocenter/damper/friction stand in for that.
+Games read the real G27 directly once it's connected, and OpenG27 commands the
+wheel (rotation, force feedback, LEDs) over the same connection at the same time.
+There's no virtual joystick to install — earlier experiments with vJoy and a
+HIDMaestro virtual device were both dropped in favor of this direct approach. The
+only thing the driverless wheel can't receive is a game's *own* DirectInput force
+feedback; OpenG27's autocenter/damper/friction (and, for Wreckfest 2, telemetry-
+driven force) stand in for that.
