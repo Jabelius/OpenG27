@@ -10,6 +10,7 @@
     <Grid Margin="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -27,7 +28,12 @@
             </StackPanel>
         </Border>
 
-        <TabControl Grid.Row="1">
+        <!-- Currently-applied wheel settings (sticky, always visible above the tabs) -->
+        <GroupBox Grid.Row="1" Header="CURRENTLY APPLIED TO WHEEL" Margin="0,0,0,8">
+            <TextBlock x:Name="AppliedSettingsLabel" Text="Range 900°  |  Autocenter 0%  |  Damper 0%  |  Friction 0%  |  Gain 100%  |  RPM LEDs 0%" Margin="6" FontWeight="Bold"/>
+        </GroupBox>
+
+        <TabControl Grid.Row="2">
             <!-- Monitor tab: raw bytes, bit grid, decoded readouts -->
             <TabItem Header="Monitor">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -36,12 +42,6 @@
                         <GroupBox Header="LIVE RAW REPORT (12 bytes, idx0..idx11) — flashes on change" Margin="0,0,0,8">
                             <StackPanel x:Name="RawBytesPanel" Orientation="Horizontal"/>
                         </GroupBox>
-
-                        <!-- Currently-applied wheel settings -->
-                        <GroupBox Header="CURRENTLY APPLIED TO WHEEL" Margin="0,0,0,8">
-                            <TextBlock x:Name="AppliedSettingsLabel" Text="Range 900°  |  Autocenter 0%  |  Damper 0%  |  Friction 0%  |  Gain 100%  |  RPM LEDs 0%" Margin="6" FontWeight="Bold"/>
-                        </GroupBox>
-
 
                         <!-- Decoded -->
                         <GroupBox Header="LIVE DECODED — Steering / Throttle / Brake / Clutch (remap + calibration + sensitivity applied)" Margin="0,0,0,8">
