@@ -17,4 +17,19 @@ public static class ForceScaling
             : 128.0 + percent / 100.0 * 128.0;
         return (byte)Math.Clamp((int)Math.Round(scaled), 0, 255);
     }
+
+    /// <summary>
+    /// Same as <see cref="SliderToForceByte(int)"/>, but additionally scales
+    /// the force's deviation from center (0x80 = no force) by
+    /// <paramref name="masterGain"/> (1.0 = unchanged), so the Settings tab's
+    /// Master Gain slider takes effect instantly on whatever force the FFB
+    /// test panel is currently outputting.
+    /// </summary>
+    public static byte SliderToForceByte(int percent, double masterGain)
+    {
+        byte baseByte = SliderToForceByte(percent);
+        int deviation = baseByte - 128;
+        int scaled = 128 + (int)Math.Round(deviation * masterGain);
+        return (byte)Math.Clamp(scaled, 0, 255);
+    }
 }

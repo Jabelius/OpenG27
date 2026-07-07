@@ -83,6 +83,40 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_defaults_PedalRoles_to_hardware_confirmed_mapping_when_missing_from_json_back_compat()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{ \"RotationDeg\": 720 }");
+
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(PedalChannel.Idx8, config.PedalRoles.Throttle);
+        Assert.Equal(PedalChannel.Idx7, config.PedalRoles.Brake);
+        Assert.Equal(PedalChannel.Idx6, config.PedalRoles.Clutch);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_a_custom_PedalRoles_mapping()
+    {
+        var original = new DeviceConfig
+        {
+            PedalRoles = new PedalRoleMapping
+            {
+                Throttle = PedalChannel.Idx6,
+                Brake = PedalChannel.Idx8,
+                Clutch = PedalChannel.Idx7
+            }
+        };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(PedalChannel.Idx6, loaded.PedalRoles.Throttle);
+        Assert.Equal(PedalChannel.Idx8, loaded.PedalRoles.Brake);
+        Assert.Equal(PedalChannel.Idx7, loaded.PedalRoles.Clutch);
+    }
+
+    [Fact]
     public void Load_defaults_new_fields_to_zero_when_missing_from_json_back_compat()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);

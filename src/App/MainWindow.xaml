@@ -17,7 +17,9 @@
                 <Button x:Name="ConnectButton" Content="Connect" Width="90" Click="ConnectButton_Click" Margin="0,0,6,0"/>
                 <Button x:Name="DisconnectButton" Content="Disconnect" Width="90" Click="DisconnectButton_Click" IsEnabled="False" Margin="0,0,20,0"/>
                 <TextBlock x:Name="ReadsLabel" Text="reads: 0" VerticalAlignment="Center" Margin="0,0,20,0"/>
-                <TextBlock x:Name="LastReadAgoLabel" Text="" VerticalAlignment="Center"/>
+                <TextBlock x:Name="LastReadAgoLabel" Text="" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                <TextBlock Text="Live:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock x:Name="LiveApplyStatusLabel" Text="-" VerticalAlignment="Center" Foreground="SeaGreen" FontWeight="Bold"/>
             </StackPanel>
         </Border>
 
@@ -31,11 +33,16 @@
                             <StackPanel x:Name="RawBytesPanel" Orientation="Horizontal"/>
                         </GroupBox>
 
+                        <!-- Currently-applied wheel settings -->
+                        <GroupBox Header="CURRENTLY APPLIED TO WHEEL" Margin="0,0,0,8">
+                            <TextBlock x:Name="AppliedSettingsLabel" Text="Range 900°  |  Autocenter 0%  |  Damper 0%  |  Gain 100%" Margin="6" FontWeight="Bold"/>
+                        </GroupBox>
+
                         <!-- Decoded -->
-                        <GroupBox Header="BEST-EFFORT DECODED (TENTATIVE — verify against raw bytes above)" Margin="0,0,0,8">
+                        <GroupBox Header="LIVE DECODED — Steering / Throttle / Brake / Clutch (remap + calibration + sensitivity applied)" Margin="0,0,0,8">
                             <StackPanel Margin="6">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                    <TextBlock Text="Steering (idx4/idx5, 16-bit LE):" Width="220" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Steering (-1 .. +1):" Width="220" VerticalAlignment="Center"/>
                                     <Border Width="300" Height="18" BorderBrush="Gray" BorderThickness="1">
                                         <Grid>
                                             <Rectangle x:Name="SteeringBarFill" Fill="DodgerBlue" HorizontalAlignment="Left" Width="0"/>
@@ -45,23 +52,33 @@
                                     <TextBlock x:Name="SteeringValueLabel" Text="0.000" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                    <TextBlock Text="Pedal 1 (idx6):" Width="220" VerticalAlignment="Center"/>
+                                    <TextBlock VerticalAlignment="Center" Width="220">
+                                        <Run Text="Throttle"/> <Run x:Name="ThrottleChannelSuffixLabel" Text="(idx8)" Foreground="Gray"/><Run Text=" (0 .. 1):"/>
+                                    </TextBlock>
                                     <Border Width="300" Height="14" BorderBrush="Gray" BorderThickness="1">
-                                        <Rectangle x:Name="Pedal1Fill" Fill="OrangeRed" HorizontalAlignment="Left" Width="0"/>
+                                        <Rectangle x:Name="ThrottleFill" Fill="OrangeRed" HorizontalAlignment="Left" Width="0"/>
                                     </Border>
+                                    <TextBlock x:Name="ThrottleBarValueLabel" Text="0.00" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                    <TextBlock Text="Pedal 2 (idx7):" Width="220" VerticalAlignment="Center"/>
+                                    <TextBlock VerticalAlignment="Center" Width="220">
+                                        <Run Text="Brake"/> <Run x:Name="BrakeChannelSuffixLabel" Text="(idx7)" Foreground="Gray"/><Run Text=" (0 .. 1):"/>
+                                    </TextBlock>
                                     <Border Width="300" Height="14" BorderBrush="Gray" BorderThickness="1">
-                                        <Rectangle x:Name="Pedal2Fill" Fill="OrangeRed" HorizontalAlignment="Left" Width="0"/>
+                                        <Rectangle x:Name="BrakeFill" Fill="OrangeRed" HorizontalAlignment="Left" Width="0"/>
                                     </Border>
+                                    <TextBlock x:Name="BrakeBarValueLabel" Text="0.00" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <TextBlock Text="Pedal 3 (idx8):" Width="220" VerticalAlignment="Center"/>
+                                    <TextBlock VerticalAlignment="Center" Width="220">
+                                        <Run Text="Clutch"/> <Run x:Name="ClutchChannelSuffixLabel" Text="(idx6)" Foreground="Gray"/><Run Text=" (0 .. 1):"/>
+                                    </TextBlock>
                                     <Border Width="300" Height="14" BorderBrush="Gray" BorderThickness="1">
-                                        <Rectangle x:Name="Pedal3Fill" Fill="OrangeRed" HorizontalAlignment="Left" Width="0"/>
+                                        <Rectangle x:Name="ClutchFill" Fill="OrangeRed" HorizontalAlignment="Left" Width="0"/>
                                     </Border>
+                                    <TextBlock x:Name="ClutchBarValueLabel" Text="0.00" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
+                                <TextBlock Text="Wrong pedal reading the wrong role? Fix it in Settings -> Pedal Assignment — no code change needed." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,4"/>
                                 <TextBlock Text="Bit grid — all 12 bytes, bit7 (MSB, left) .. bit0 (LSB, right) per row. Any button/hat bit lights up green:" Margin="0,0,0,4"/>
                                 <StackPanel x:Name="BitGridHost" Orientation="Vertical"/>
                             </StackPanel>
@@ -130,13 +147,19 @@
                             <!-- Pedals calibration -->
                             <TextBlock Text="Pedals" FontWeight="Bold" Margin="0,0,0,4"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text="Throttle (idx6):" Width="120" VerticalAlignment="Center"/>
+                                <TextBlock Width="120" VerticalAlignment="Center">
+                                    <Run Text="Throttle"/> <Run x:Name="ThrottleCalChannelSuffixLabel" Text="(idx8)" Foreground="Gray"/><Run Text=":"/>
+                                </TextBlock>
                                 <TextBlock x:Name="ThrottleLiveRawLabel" Text="-" Width="50" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="ThrottleNormalizedLabel" Text="0.000" Width="60" VerticalAlignment="Center"/>
-                                <TextBlock Text="Brake (idx7):" Width="100" VerticalAlignment="Center"/>
+                                <TextBlock Width="100" VerticalAlignment="Center">
+                                    <Run Text="Brake"/> <Run x:Name="BrakeCalChannelSuffixLabel" Text="(idx7)" Foreground="Gray"/><Run Text=":"/>
+                                </TextBlock>
                                 <TextBlock x:Name="BrakeLiveRawLabel" Text="-" Width="50" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="BrakeNormalizedLabel" Text="0.000" Width="60" VerticalAlignment="Center"/>
-                                <TextBlock Text="Clutch (idx8):" Width="100" VerticalAlignment="Center"/>
+                                <TextBlock Width="100" VerticalAlignment="Center">
+                                    <Run Text="Clutch"/> <Run x:Name="ClutchCalChannelSuffixLabel" Text="(idx6)" Foreground="Gray"/><Run Text=":"/>
+                                </TextBlock>
                                 <TextBlock x:Name="ClutchLiveRawLabel" Text="-" Width="50" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="ClutchNormalizedLabel" Text="0.000" Width="60" VerticalAlignment="Center"/>
                             </StackPanel>
@@ -204,6 +227,25 @@
                                 <Button x:Name="SaveConfigButton" Content="Save Config" Width="120" Margin="0,0,8,0" Click="SaveConfigButton_Click"/>
                                 <Button x:Name="LoadConfigButton" Content="Load Config" Width="120" Margin="0,0,8,0" Click="LoadConfigButton_Click"/>
                                 <Button x:Name="ResetConfigButton" Content="Reset to Defaults" Width="140" Click="ResetConfigButton_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
+
+                    <GroupBox Header="PEDAL ASSIGNMENT" Margin="0,0,0,8">
+                        <StackPanel Margin="6">
+                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
+                                       Text="Maps each game-role pedal to the physical report byte it reads from (idx6/idx7/idx8). Hardware-confirmed default: Throttle=idx8, Brake=idx7, Clutch=idx6. If your wheel's pedals come out swapped, fix it here instead of in every game."/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Throttle reads from:" Width="200" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="ThrottleChannelCombo" Width="100" SelectionChanged="ThrottleChannelCombo_SelectionChanged"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="Brake reads from:" Width="200" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="BrakeChannelCombo" Width="100" SelectionChanged="BrakeChannelCombo_SelectionChanged"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Clutch reads from:" Width="200" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="ClutchChannelCombo" Width="100" SelectionChanged="ClutchChannelCombo_SelectionChanged"/>
                             </StackPanel>
                         </StackPanel>
                     </GroupBox>

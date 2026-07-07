@@ -33,6 +33,24 @@ public sealed class G27Device : IDisposable
     private Thread? _readThread;
     private volatile bool _running;
 
+    /// <summary>
+    /// This app is a control panel meant to run concurrently with a game that
+    /// is also reading the same G27 (the app writes lg4ff output/config
+    /// commands; the game reads input) — so the wheel must be opened
+    /// non-exclusively. HidSharp's own <c>OpenOption.Exclusive</c> layer
+    /// already defaults to false, but it is set explicitly here so shared
+    /// access is a deliberate, documented design choice rather than an
+    /// incidental default that could silently change.
+    /// </summary>
+    private static readonly OpenConfiguration SharedOpenConfiguration = CreateSharedOpenConfiguration();
+
+    private static OpenConfiguration CreateSharedOpenConfiguration()
+    {
+        var config = new OpenConfiguration();
+        config.SetOption(OpenOption.Exclusive, false);
+        return config;
+    }
+
     public event EventHandler<byte[]>? InputReportReceived;
     public event EventHandler<string>? StatusChanged;
     public event EventHandler<Exception>? ReadError;
@@ -63,7 +81,7 @@ public sealed class G27Device : IDisposable
         if (initial is null)
             throw new InvalidOperationException("G27 not found (VID_046D/PID_C29B or compat C294). Check it is plugged in.");
 
-        if (!initial.TryOpen(out HidStream tempStream))
+        if (!initial.TryOpen(SharedOpenConfiguration, out HidStream tempStream))
             throw new InvalidOperationException("Could not open G27 (device may be held exclusively by another process/driver).");
 
         using (tempStream)
@@ -81,7 +99,7 @@ public sealed class G27Device : IDisposable
         if (reopened is null)
             throw new InvalidOperationException("G27 did not re-enumerate after native-mode switch.");
 
-        if (!reopened.TryOpen(out HidStream stream))
+        if (!reopened.TryOpen(SharedOpenConfiguration, out HidStream stream))
             throw new InvalidOperationException("Reopen failed after native-mode switch.");
 
         _stream = stream;

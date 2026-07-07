@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -18,6 +19,24 @@ public partial class MainWindow : Window
 
     private readonly G27Device _device = new();
     private readonly DispatcherTimer _uiTimer;
+
+    // ---- Instant (live) apply of Settings-tab values ------------------------
+    //
+    // Every wheel setting applies to the connected wheel immediately on
+    // change (see the *_ValueChanged handlers in the Settings panel region
+    // below); persistence to disk is debounced behind this timer so a fast
+    // slider drag doesn't hit the filesystem on every tick.
+    private readonly DispatcherTimer _persistDebounceTimer;
+
+    // Tracks what has actually been pushed to the wheel (as opposed to what
+    // is merely configured in _config), so the Monitor tab's "currently
+    // applied" readout stays correct even while a per-game profile override
+    // is active. Gain has no wheel-side HID command (it only scales the FFB
+    // test panel's constant-force output), so it is read straight from
+    // _config instead of tracked separately.
+    private int _appliedRotationDeg;
+    private int _appliedAutocenterStrength;
+    private int _appliedDamperStrength;
 
     // ---- Per-game profiles / auto-detection ------------------------------
     private List<GameProfile> _gameProfiles = GameProfileStore.Load();
@@ -88,6 +107,7 @@ public partial class MainWindow : Window
 
         BuildRawBytePanel();
         BuildBitGrid();
+        InitPedalRoleCombos();
         ApplyConfigToUi();
         RefreshGameProfilesUi();
 
@@ -98,6 +118,9 @@ public partial class MainWindow : Window
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) }; // ~30 Hz
         _uiTimer.Tick += UiTimer_Tick;
         _uiTimer.Start();
+
+        _persistDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _persistDebounceTimer.Tick += PersistDebounceTimer_Tick;
 
         _gameDetector = new GameDetector(_gameProfiles);
         _gameDetector.GameActivated += (_, profile) => Dispatcher.Invoke(() => OnGameActivated(profile));
@@ -126,11 +149,7 @@ public partial class MainWindow : Window
             DisconnectButton.IsEnabled = true;
             SetFfbControlsEnabled(true);
 
-            if (_device.Transport is { } transport)
-            {
-                SafeWrite(transport, Lg4ffReports.SetRange(_config.RotationDeg));
-                ApplyPersistentFfbSettings();
-            }
+            ApplyAllPersistentSettingsOnConnect();
         }
         catch (Exception ex)
         {
@@ -291,26 +310,37 @@ public partial class MainWindow : Window
             state = s;
             _latestParsedState = s;
 
+            // Pedal raw bytes go through the user-configurable role->channel
+            // remap (PedalRoles) before calibration/sensitivity, so Monitor,
+            // Calibration and the wizard all agree on whichever physical
+            // pedal is currently assigned to each game role.
+            byte throttleRaw = s.GetChannelRaw(_config.PedalRoles.Throttle);
+            byte brakeRaw = s.GetChannelRaw(_config.PedalRoles.Brake);
+            byte clutchRaw = s.GetChannelRaw(_config.PedalRoles.Clutch);
+
             double steer = _config.Steering.Normalize(s.Steering, _config.Deadzone);
-            double throttle = _config.Throttle.Normalize(s.Throttle);
-            double brake = _config.Brake.Normalize(s.Brake);
-            double clutch = _config.Clutch.Normalize(s.Clutch);
+            double throttle = _config.Throttle.Normalize(throttleRaw);
+            double brake = _config.Brake.Normalize(brakeRaw);
+            double clutch = _config.Clutch.Normalize(clutchRaw);
 
             // Decoded panel bars, now driven by calibration instead of raw scaling.
             SteeringValueLabel.Text = steer.ToString("F3");
             SteeringBarFill.Width = (steer + 1.0) / 2.0 * BarMaxWidth;
-            Pedal1Fill.Width = throttle * BarMaxWidth;
-            Pedal2Fill.Width = brake * BarMaxWidth;
-            Pedal3Fill.Width = clutch * BarMaxWidth;
+            ThrottleFill.Width = throttle * BarMaxWidth;
+            BrakeFill.Width = brake * BarMaxWidth;
+            ClutchFill.Width = clutch * BarMaxWidth;
+            ThrottleBarValueLabel.Text = throttle.ToString("F2");
+            BrakeBarValueLabel.Text = brake.ToString("F2");
+            ClutchBarValueLabel.Text = clutch.ToString("F2");
 
             // Calibration panel live readouts.
             SteeringLiveRawLabel.Text = s.Steering.ToString("X4");
             SteeringNormalizedLabel.Text = steer.ToString("F3");
-            ThrottleLiveRawLabel.Text = s.Throttle.ToString("X2");
+            ThrottleLiveRawLabel.Text = throttleRaw.ToString("X2");
             ThrottleNormalizedLabel.Text = throttle.ToString("F3");
-            BrakeLiveRawLabel.Text = s.Brake.ToString("X2");
+            BrakeLiveRawLabel.Text = brakeRaw.ToString("X2");
             BrakeNormalizedLabel.Text = brake.ToString("F3");
-            ClutchLiveRawLabel.Text = s.Clutch.ToString("X2");
+            ClutchLiveRawLabel.Text = clutchRaw.ToString("X2");
             ClutchNormalizedLabel.Text = clutch.ToString("F3");
         }
 
@@ -342,11 +372,7 @@ public partial class MainWindow : Window
             Array.Clear(_lastChangedUtc);
             Array.Clear(_changeCounts);
 
-            if (_device.Transport is { } transport)
-            {
-                SafeWrite(transport, Lg4ffReports.SetRange(_config.RotationDeg));
-                ApplyPersistentFfbSettings();
-            }
+            ApplyAllPersistentSettingsOnConnect();
         }
         catch (Exception ex)
         {
@@ -379,7 +405,7 @@ public partial class MainWindow : Window
         int pct = (int)Math.Round(e.NewValue);
         ForceValueLabel.Text = pct.ToString();
         if (_device.Transport is { } t)
-            SafeWrite(t, Lg4ffReports.ConstantForce(ForceScaling.SliderToForceByte(pct)));
+            SafeWrite(t, Lg4ffReports.ConstantForce(ForceScaling.SliderToForceByte(pct, _config.MasterGain)));
     }
 
     private void ReleaseForceButton_Click(object sender, RoutedEventArgs e)
@@ -629,7 +655,15 @@ public partial class MainWindow : Window
 
     private void FeedPedalsWizard(G27RawState s)
     {
-        byte[] raws = { s.Throttle, s.Brake, s.Clutch };
+        // Goes through the same PedalRoles remap as the live Monitor/Calibration
+        // readouts, so the wizard always calibrates whichever physical pedal
+        // channel is currently assigned to each role.
+        byte[] raws =
+        {
+            s.GetChannelRaw(_config.PedalRoles.Throttle),
+            s.GetChannelRaw(_config.PedalRoles.Brake),
+            s.GetChannelRaw(_config.PedalRoles.Clutch)
+        };
 
         if (_wizardPhase == 1)
         {
@@ -669,7 +703,14 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---- Settings panel -----------------------------------------------------
+    // ---- Settings panel: instant (live) apply --------------------------------
+    //
+    // Every handler below updates _config immediately, pushes the change to
+    // the wheel right away if connected (ShowLiveApplied gives the user a
+    // small "applied" confirmation), and schedules a debounced disk save via
+    // SchedulePersist so a fast slider drag doesn't hit the filesystem on
+    // every tick. If the wheel isn't connected, the value is still saved —
+    // it takes effect on the next Connect via ApplyAllPersistentSettingsOnConnect.
 
     private void RotationSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -677,14 +718,34 @@ public partial class MainWindow : Window
         int deg = (int)Math.Round(e.NewValue);
         RotationValueLabel.Text = deg.ToString();
         _config.RotationDeg = deg;
+
+        if (_device.Transport is { } t)
+        {
+            SafeWrite(t, Lg4ffReports.SetRange(deg));
+            _appliedRotationDeg = deg;
+            RefreshAppliedSettingsReadout();
+            ShowLiveApplied($"Rotation {deg}° applied");
+        }
+        else
+        {
+            ShowLiveApplied($"Rotation {deg}° saved (applies on connect)");
+        }
+
+        SchedulePersist();
     }
 
     private void ApplyRotationButton_Click(object sender, RoutedEventArgs e)
     {
         if (_device.Transport is { } t)
+        {
             SafeWrite(t, Lg4ffReports.SetRange(_config.RotationDeg));
+            _appliedRotationDeg = _config.RotationDeg;
+            RefreshAppliedSettingsReadout();
+        }
         else
+        {
             StatusText.Text = "Not connected — rotation will apply on next connect.";
+        }
     }
 
     private void MasterGainSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -692,6 +753,16 @@ public partial class MainWindow : Window
         if (!IsInitialized) return; // fires during XAML load before named elements exist
         MasterGainValueLabel.Text = $"{e.NewValue:F0}%";
         _config.MasterGain = e.NewValue / 100.0;
+
+        // Gain has no dedicated wheel HID command — it scales whatever
+        // constant force the FFB test panel is currently outputting, so a
+        // change is felt immediately if a test force is already applied.
+        if (_device.Transport is { } t && ForceSlider.Value != 0)
+            SafeWrite(t, Lg4ffReports.ConstantForce(ForceScaling.SliderToForceByte((int)Math.Round(ForceSlider.Value), _config.MasterGain)));
+
+        RefreshAppliedSettingsReadout();
+        ShowLiveApplied($"Gain {e.NewValue:F0}% applied");
+        SchedulePersist();
     }
 
     private void DeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -699,6 +770,12 @@ public partial class MainWindow : Window
         if (!IsInitialized) return; // fires during XAML load before named elements exist
         DeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
         _config.Deadzone = e.NewValue / 100.0;
+
+        // No wheel HID command for deadzone either — it reshapes the
+        // steering readout computed fresh from _config every UI tick, so it
+        // is already "live" the instant _config changes.
+        ShowLiveApplied($"Deadzone {e.NewValue:F0}% applied");
+        SchedulePersist();
     }
 
     private void AutocenterStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -708,6 +785,8 @@ public partial class MainWindow : Window
         AutocenterStrengthValueLabel.Text = $"{pct}%";
         _config.AutocenterStrength = pct;
         ApplyPersistentFfbSettings();
+        ShowLiveApplied(_device.Transport is not null ? $"Autocenter {pct}% applied" : $"Autocenter {pct}% saved (applies on connect)");
+        SchedulePersist();
     }
 
     private void DamperStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -717,6 +796,8 @@ public partial class MainWindow : Window
         DamperStrengthValueLabel.Text = $"{pct}%";
         _config.DamperStrength = pct;
         ApplyPersistentFfbSettings();
+        ShowLiveApplied(_device.Transport is not null ? $"Damper {pct}% applied" : $"Damper {pct}% saved (applies on connect)");
+        SchedulePersist();
     }
 
     /// <summary>
@@ -724,8 +805,9 @@ public partial class MainWindow : Window
     /// <see cref="PedalCalibration.Sensitivity"/> gamma exponent — the fix
     /// for G27 pedals that reach full electrical signal with only moderate
     /// physical travel. Applied live via <see cref="PedalCalibration.Normalize"/>
-    /// (no separate wiring needed in the bridge/Monitor), and persisted on
-    /// Save Config like every other setting.
+    /// (no separate wiring needed in the bridge/Monitor — both read
+    /// <see cref="_config"/> fresh every UI tick) and now auto-persisted
+    /// (debounced) instead of requiring a manual Save Config click.
     /// </summary>
     private void PedalSensitivitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -735,12 +817,95 @@ public partial class MainWindow : Window
         _config.Throttle = _config.Throttle with { Sensitivity = sensitivity };
         _config.Brake = _config.Brake with { Sensitivity = sensitivity };
         _config.Clutch = _config.Clutch with { Sensitivity = sensitivity };
+
+        ShowLiveApplied($"Pedal sensitivity {sensitivity:F2} applied");
+        SchedulePersist();
+    }
+
+    private void ThrottleChannelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || ThrottleChannelCombo.SelectedItem is not PedalChannel channel) return;
+        _config.PedalRoles.Throttle = channel;
+        RefreshPedalChannelLabels();
+        ShowLiveApplied($"Throttle -> idx{(int)channel} applied");
+        SchedulePersist();
+    }
+
+    private void BrakeChannelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || BrakeChannelCombo.SelectedItem is not PedalChannel channel) return;
+        _config.PedalRoles.Brake = channel;
+        RefreshPedalChannelLabels();
+        ShowLiveApplied($"Brake -> idx{(int)channel} applied");
+        SchedulePersist();
+    }
+
+    private void ClutchChannelCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || ClutchChannelCombo.SelectedItem is not PedalChannel channel) return;
+        _config.PedalRoles.Clutch = channel;
+        RefreshPedalChannelLabels();
+        ShowLiveApplied($"Clutch -> idx{(int)channel} applied");
+        SchedulePersist();
+    }
+
+    /// <summary>Populates the three pedal-role dropdowns with the available physical channels.</summary>
+    private void InitPedalRoleCombos()
+    {
+        var channels = Enum.GetValues<PedalChannel>();
+        ThrottleChannelCombo.ItemsSource = channels;
+        BrakeChannelCombo.ItemsSource = channels;
+        ClutchChannelCombo.ItemsSource = channels;
+    }
+
+    /// <summary>
+    /// Shows a small transient "applied" confirmation in the always-visible
+    /// connection bar, satisfying the "instant apply, with feedback"
+    /// requirement without needing per-control status labels.
+    /// </summary>
+    private void ShowLiveApplied(string message) => LiveApplyStatusLabel.Text = $"{message} ✓";
+
+    /// <summary>Restarts the debounce window; the pending save fires <see cref="PersistDebounceTimer_Tick"/> once changes settle.</summary>
+    private void SchedulePersist()
+    {
+        _persistDebounceTimer.Stop();
+        _persistDebounceTimer.Start();
+    }
+
+    private void PersistDebounceTimer_Tick(object? sender, EventArgs e)
+    {
+        _persistDebounceTimer.Stop();
+        try
+        {
+            ConfigStore.Save(_config);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Auto-save failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Pushes every persistent wheel setting (rotation, autocenter, damper)
+    /// from <see cref="_config"/> to the wheel — called once right after a
+    /// successful Connect/auto-connect, since normal use afterwards relies on
+    /// each Settings control applying live on its own.
+    /// </summary>
+    private void ApplyAllPersistentSettingsOnConnect()
+    {
+        if (_device.Transport is not { } t)
+            return;
+
+        SafeWrite(t, Lg4ffReports.SetRange(_config.RotationDeg));
+        _appliedRotationDeg = _config.RotationDeg;
+        ApplyPersistentFfbSettings();
     }
 
     /// <summary>
     /// Pushes the persisted autocenter/damper strengths (from <see cref="_config"/>)
-    /// to the wheel. Applied on connect and whenever the user changes the
-    /// Autocenter/Damper sliders or saves config. No-op when disconnected.
+    /// to the wheel and updates the "currently applied" tracking fields.
+    /// Applied on connect and whenever the user changes the Autocenter/Damper
+    /// sliders or saves config. No-op when disconnected.
     /// </summary>
     private void ApplyPersistentFfbSettings()
     {
@@ -748,6 +913,9 @@ public partial class MainWindow : Window
             return;
 
         ApplyAutocenterAndDamper(t, _config.AutocenterStrength, _config.DamperStrength);
+        _appliedAutocenterStrength = _config.AutocenterStrength;
+        _appliedDamperStrength = _config.DamperStrength;
+        RefreshAppliedSettingsReadout();
     }
 
     /// <summary>
@@ -822,6 +990,10 @@ public partial class MainWindow : Window
 
         SafeWrite(t, Lg4ffReports.SetRange(profile.RotationDeg));
         ApplyAutocenterAndDamper(t, profile.AutocenterStrength, profile.DamperStrength);
+        _appliedRotationDeg = profile.RotationDeg;
+        _appliedAutocenterStrength = profile.AutocenterStrength;
+        _appliedDamperStrength = profile.DamperStrength;
+        RefreshAppliedSettingsReadout();
 
         StatusText.Text = $"{profile.Name} detected — applied {profile.RotationDeg}°, autocenter {profile.AutocenterStrength}%, damper {profile.DamperStrength}%";
     }
@@ -843,6 +1015,10 @@ public partial class MainWindow : Window
 
         SafeWrite(t, Lg4ffReports.SetRange(_config.RotationDeg));
         ApplyAutocenterAndDamper(t, _config.AutocenterStrength, _config.DamperStrength);
+        _appliedRotationDeg = _config.RotationDeg;
+        _appliedAutocenterStrength = _config.AutocenterStrength;
+        _appliedDamperStrength = _config.DamperStrength;
+        RefreshAppliedSettingsReadout();
 
         StatusText.Text = $"{profile.Name} closed — reverted to app settings ({_config.RotationDeg}°, autocenter {_config.AutocenterStrength}%, damper {_config.DamperStrength}%)";
     }
@@ -902,6 +1078,37 @@ public partial class MainWindow : Window
         BrakeFullCapturedLabel.Text = _config.Brake.Pressed.ToString("X2");
         ClutchRestCapturedLabel.Text = _config.Clutch.Rest.ToString("X2");
         ClutchFullCapturedLabel.Text = _config.Clutch.Pressed.ToString("X2");
+
+        ThrottleChannelCombo.SelectedItem = _config.PedalRoles.Throttle;
+        BrakeChannelCombo.SelectedItem = _config.PedalRoles.Brake;
+        ClutchChannelCombo.SelectedItem = _config.PedalRoles.Clutch;
+        RefreshPedalChannelLabels();
+
+        // What we'll (re-)push to the wheel on next connect; kept in sync
+        // with actual wheel writes afterwards by every live-apply handler.
+        _appliedRotationDeg = _config.RotationDeg;
+        _appliedAutocenterStrength = _config.AutocenterStrength;
+        _appliedDamperStrength = _config.DamperStrength;
+        RefreshAppliedSettingsReadout();
+    }
+
+    /// <summary>Compact "currently applied to the wheel" readout shown on the Monitor tab.</summary>
+    private void RefreshAppliedSettingsReadout()
+    {
+        AppliedSettingsLabel.Text =
+            $"Range {_appliedRotationDeg}°  |  Autocenter {_appliedAutocenterStrength}%  |  Damper {_appliedDamperStrength}%  |  Gain {_config.MasterGain * 100:F0}%";
+    }
+
+    /// <summary>Updates the "(idxN)" suffix labels next to each pedal role wherever they're shown, to reflect the current remap.</summary>
+    private void RefreshPedalChannelLabels()
+    {
+        ThrottleChannelSuffixLabel.Text = $"(idx{(int)_config.PedalRoles.Throttle})";
+        BrakeChannelSuffixLabel.Text = $"(idx{(int)_config.PedalRoles.Brake})";
+        ClutchChannelSuffixLabel.Text = $"(idx{(int)_config.PedalRoles.Clutch})";
+
+        ThrottleCalChannelSuffixLabel.Text = $"(idx{(int)_config.PedalRoles.Throttle})";
+        BrakeCalChannelSuffixLabel.Text = $"(idx{(int)_config.PedalRoles.Brake})";
+        ClutchCalChannelSuffixLabel.Text = $"(idx{(int)_config.PedalRoles.Clutch})";
     }
 
     private void SafeWrite(IWheelTransport t, byte[] report)
@@ -1008,6 +1215,15 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _uiTimer.Stop();
+
+        // Flush any debounced-but-not-yet-written settings change rather than
+        // dropping it on the floor when the window closes mid-debounce.
+        if (_persistDebounceTimer.IsEnabled)
+        {
+            _persistDebounceTimer.Stop();
+            try { ConfigStore.Save(_config); } catch { /* best effort on shutdown */ }
+        }
+
         _gameDetector.Stop();
         _gameDetector.Dispose();
         _device.Disconnect();

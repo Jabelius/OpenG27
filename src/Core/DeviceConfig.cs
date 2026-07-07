@@ -15,6 +15,16 @@ public sealed class DeviceConfig
     public PedalCalibration Brake { get; set; } = PedalCalibration.Default;
     public PedalCalibration Clutch { get; set; } = PedalCalibration.Default;
 
+    /// <summary>
+    /// Maps each game-role pedal (Throttle/Brake/Clutch) to the physical
+    /// report byte it reads from, so a user can correct a wrong pedal
+    /// assignment themselves. Missing from older config JSON deserializes to
+    /// a fresh <see cref="PedalRoleMapping"/> (its hardware-confirmed
+    /// defaults), since System.Text.Json only overwrites properties that are
+    /// actually present in the JSON.
+    /// </summary>
+    public PedalRoleMapping PedalRoles { get; set; } = new();
+
     /// <summary>Wheel rotation range in degrees, applied via <see cref="Lg4ffReports.SetRange"/>.</summary>
     public int RotationDeg { get; set; } = 900;
 
