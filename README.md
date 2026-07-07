@@ -34,10 +34,58 @@ car — none of which the driverless wheel can receive through DirectInput.
 2. Launch **OpenG27**, click **Connect**. The wheel is opened directly in
    its native mode — no re-enumeration, so games keep their bindings.
 3. **Calibrate** steering and pedals once on the Calibration tab.
-4. (Wreckfest 2) enable telemetry: in
-   `Documents\My Games\Wreckfest 2\<id>\savegame\telemetry\config.json` set the
-   UDP block's `"enabled": 1` (ip `127.0.0.1`, port `23123`), then restart the
-   game so it re-reads the file.
+4. **Add your game profile** — on the **Profiles** tab, click **Add preset ▾ →
+   Wreckfest 2**. That's a ready-to-go profile (correct process match, telemetry
+   on, Game-FFB, RPM LEDs, auto-range). For other games, click **Add** and pick
+   the game's process/exe with the picker.
+5. **(Wreckfest 2 only)** enable the game's telemetry output — see
+   [Enabling Wreckfest 2 telemetry](#enabling-wreckfest-2-telemetry) below.
+
+## Enabling Wreckfest 2 telemetry
+
+OpenG27's Wreckfest 2 features (in-game force feedback, RPM shift-LEDs, per-car
+auto-range) read Wreckfest 2's official UDP telemetry. You enable it once by
+editing one config file:
+
+1. **Find the config file.** Paste this into File Explorer's address bar:
+
+   ```
+   %USERPROFILE%\Documents\My Games\Wreckfest 2
+   ```
+
+   Open the numeric **Steam-ID folder** inside (e.g. `76561198…`). If there are
+   several, pick the most recently modified one — that's your active profile.
+   Then open:
+
+   ```
+   savegame\telemetry\config.json
+   ```
+
+   > If the `telemetry` folder or `config.json` isn't there yet, launch
+   > Wreckfest 2 once (into a race, then quit) — the game creates it.
+
+2. **Edit it.** Open `config.json` in Notepad. In the `udp` block, change
+   `"enabled": 0` to `"enabled": 1` and leave the ip/port as the default
+   `127.0.0.1` / `23123`:
+
+   ```json
+   "udp": [
+       {
+           "enabled": 1,
+           "ip": "127.0.0.1",
+           "port": "23123"
+       }
+   ],
+   ```
+
+   Save the file. (Port `23123` matches the Wreckfest 2 preset — don't change it
+   unless you also change it on the profile.)
+
+3. **Restart Wreckfest 2** — it only reads this config at launch.
+
+4. **Verify.** With OpenG27 connected and Wreckfest 2 running a race (telemetry
+   only streams in-race, not in menus), the **Monitor** tab's telemetry readout
+   shows incoming packets and live RPM. Your rev-LEDs should track engine RPM.
 
 ## Using it
 
