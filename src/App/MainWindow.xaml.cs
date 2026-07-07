@@ -812,23 +812,13 @@ public partial class MainWindow : Window
     private void AutocenterStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
-        int pct = (int)Math.Round(e.NewValue);
-        AutocenterStrengthValueLabel.Text = $"{pct}%";
-        _config.AutocenterStrength = pct;
-        ApplyPersistentFfbSettings();
-        ShowLiveApplied(_device.Transport is not null ? $"Autocenter {pct}% applied" : $"Autocenter {pct}% saved (applies on connect)");
-        SchedulePersist();
+        ApplyFfbStrengthSlider(e.NewValue, AutocenterStrengthValueLabel, "Autocenter", pct => _config.AutocenterStrength = pct);
     }
 
     private void DamperStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
-        int pct = (int)Math.Round(e.NewValue);
-        DamperStrengthValueLabel.Text = $"{pct}%";
-        _config.DamperStrength = pct;
-        ApplyPersistentFfbSettings();
-        ShowLiveApplied(_device.Transport is not null ? $"Damper {pct}% applied" : $"Damper {pct}% saved (applies on connect)");
-        SchedulePersist();
+        ApplyFfbStrengthSlider(e.NewValue, DamperStrengthValueLabel, "Damper", pct => _config.DamperStrength = pct);
     }
 
     /// <summary>
@@ -840,11 +830,24 @@ public partial class MainWindow : Window
     private void FrictionStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
-        int pct = (int)Math.Round(e.NewValue);
-        FrictionStrengthValueLabel.Text = $"{pct}%";
-        _config.FrictionStrength = pct;
+        ApplyFfbStrengthSlider(e.NewValue, FrictionStrengthValueLabel, "Friction", pct => _config.FrictionStrength = pct);
+    }
+
+    /// <summary>
+    /// Shared live-apply for the autocenter/damper/friction strength sliders,
+    /// which are identical apart from their value box, <see cref="_config"/>
+    /// field and effect name: round to an integer percent, show it, store it,
+    /// push all persistent FFB settings to the wheel (a no-op when
+    /// disconnected), then confirm and debounce-persist. The confirmation text
+    /// matches whether the wheel is connected ("applied") or not ("saved").
+    /// </summary>
+    private void ApplyFfbStrengthSlider(double newValue, TextBox valueBox, string effectName, Action<int> setConfig)
+    {
+        int pct = (int)Math.Round(newValue);
+        valueBox.Text = $"{pct}%";
+        setConfig(pct);
         ApplyPersistentFfbSettings();
-        ShowLiveApplied(_device.Transport is not null ? $"Friction {pct}% applied" : $"Friction {pct}% saved (applies on connect)");
+        ShowLiveApplied(_device.Transport is not null ? $"{effectName} {pct}% applied" : $"{effectName} {pct}% saved (applies on connect)");
         SchedulePersist();
     }
 
@@ -857,27 +860,34 @@ public partial class MainWindow : Window
     private void ThrottleDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
-        ThrottleDeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
-        _config.Throttle = _config.Throttle with { Deadzone = e.NewValue / 100.0 };
-        ShowLiveApplied($"Throttle deadzone {e.NewValue:F0}% applied");
-        SchedulePersist();
+        ApplyPedalDeadzoneSlider(e.NewValue, ThrottleDeadzoneValueLabel, "Throttle", () => _config.Throttle, c => _config.Throttle = c);
     }
 
     private void BrakeDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
-        BrakeDeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
-        _config.Brake = _config.Brake with { Deadzone = e.NewValue / 100.0 };
-        ShowLiveApplied($"Brake deadzone {e.NewValue:F0}% applied");
-        SchedulePersist();
+        ApplyPedalDeadzoneSlider(e.NewValue, BrakeDeadzoneValueLabel, "Brake", () => _config.Brake, c => _config.Brake = c);
     }
 
     private void ClutchDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
-        ClutchDeadzoneValueLabel.Text = $"{e.NewValue:F0}%";
-        _config.Clutch = _config.Clutch with { Deadzone = e.NewValue / 100.0 };
-        ShowLiveApplied($"Clutch deadzone {e.NewValue:F0}% applied");
+        ApplyPedalDeadzoneSlider(e.NewValue, ClutchDeadzoneValueLabel, "Clutch", () => _config.Clutch, c => _config.Clutch = c);
+    }
+
+    /// <summary>
+    /// Shared live-apply for the three per-pedal deadzone sliders, identical
+    /// apart from their value box, pedal name and which <see cref="PedalCalibration"/>
+    /// they update. Like the steering deadzone there is no wheel HID command —
+    /// the value reshapes the pedal readout computed fresh from <see cref="_config"/>
+    /// every UI tick, so it is already "live" the instant <see cref="_config"/>
+    /// changes; only the debounced disk save is scheduled.
+    /// </summary>
+    private void ApplyPedalDeadzoneSlider(double newValue, TextBox valueBox, string pedalName, Func<PedalCalibration> get, Action<PedalCalibration> set)
+    {
+        valueBox.Text = $"{newValue:F0}%";
+        set(get() with { Deadzone = newValue / 100.0 });
+        ShowLiveApplied($"{pedalName} deadzone {newValue:F0}% applied");
         SchedulePersist();
     }
 
