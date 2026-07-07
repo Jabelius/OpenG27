@@ -60,33 +60,46 @@ public sealed class G27Device : IDisposable
     public int InputReportLength { get; private set; }
 
     /// <summary>
-    /// Enumerates the G27, sends the native-mode switch, waits for the
-    /// device to USB-reset and re-enumerate, reopens it, and starts the
-    /// continuous background input-read loop. Blocking (includes a ~3s
-    /// sleep for re-enumeration) — call from a background thread, not the
-    /// UI thread.
+    /// Connects to the G27 and starts the continuous background input-read
+    /// loop. If the wheel is ALREADY in native mode (0xC29B) — which persists
+    /// until the wheel is power-cycled — it is opened directly with NO
+    /// native-mode switch and NO USB re-enumeration. This matters a lot when a
+    /// game is using the wheel at the same time: the re-enumeration makes the
+    /// game re-detect the device and reshuffle its axis bindings (forcing the
+    /// user to rebind pedals every reconnect), so we avoid it whenever we can.
+    /// Only a wheel found solely in "Driving Force GT" compatibility mode
+    /// (0xC294) gets the switch (which triggers the ~3s re-enumeration).
+    /// Blocking — call from a background thread, not the UI thread.
     /// </summary>
     public void Connect()
     {
         Disconnect();
 
-        // Find the wheel whether it is in native mode (0xC29B) or in the
-        // default "Driving Force GT" compatibility mode (0xC294) — sending the
-        // native switch below promotes a C294 device to C29B (and is harmless
-        // if it is already C29B).
-        var initial = DeviceList.Local.GetHidDevices(Vid, Pid)
-            .Concat(DeviceList.Local.GetHidDevices(Vid, PidCompat))
+        // Fast path: wheel already in native mode → open directly, no switch,
+        // no re-enumeration, no disruption to a game currently using it.
+        var native = DeviceList.Local.GetHidDevices(Vid, Pid)
             .OrderByDescending(d => SafeLen(() => d.GetMaxOutputReportLength()))
             .FirstOrDefault();
-        if (initial is null)
+        if (native is not null)
+        {
+            OpenAndStart(native, "Connected (already native)");
+            return;
+        }
+
+        // Otherwise the wheel is only in compat (C294) mode: send the native
+        // switch, wait for the USB re-enumeration, then open the new C29B node.
+        var compat = DeviceList.Local.GetHidDevices(Vid, PidCompat)
+            .OrderByDescending(d => SafeLen(() => d.GetMaxOutputReportLength()))
+            .FirstOrDefault();
+        if (compat is null)
             throw new InvalidOperationException("G27 not found (VID_046D/PID_C29B or compat C294). Check it is plugged in.");
 
-        if (!initial.TryOpen(SharedOpenConfiguration, out HidStream tempStream))
+        if (!compat.TryOpen(SharedOpenConfiguration, out HidStream tempStream))
             throw new InvalidOperationException("Could not open G27 (device may be held exclusively by another process/driver).");
 
         using (tempStream)
         {
-            var initTransport = new HidSharpTransport(tempStream, initial.GetMaxOutputReportLength());
+            var initTransport = new HidSharpTransport(tempStream, compat.GetMaxOutputReportLength());
             initTransport.Write(Lg4ffReports.NativeSwitch());
         }
 
@@ -99,20 +112,26 @@ public sealed class G27Device : IDisposable
         if (reopened is null)
             throw new InvalidOperationException("G27 did not re-enumerate after native-mode switch.");
 
-        if (!reopened.TryOpen(SharedOpenConfiguration, out HidStream stream))
-            throw new InvalidOperationException("Reopen failed after native-mode switch.");
+        OpenAndStart(reopened, $"Connected: {reopened.GetFriendlyName()} (maxIn={InputReportLength})");
+    }
+
+    /// <summary>Opens the given (native-mode) device, wires up the transport, and starts the read loop.</summary>
+    private void OpenAndStart(HidDevice device, string statusMessage)
+    {
+        if (!device.TryOpen(SharedOpenConfiguration, out HidStream stream))
+            throw new InvalidOperationException("Could not open the native-mode G27 (device may be held exclusively by another process/driver).");
 
         _stream = stream;
-        InputReportLength = Math.Max(1, reopened.GetMaxInputReportLength());
+        InputReportLength = Math.Max(1, device.GetMaxInputReportLength());
         _stream.ReadTimeout = 300;
-        Transport = new HidSharpTransport(stream, reopened.GetMaxOutputReportLength());
+        Transport = new HidSharpTransport(stream, device.GetMaxOutputReportLength());
         IsConnected = true;
 
         _running = true;
         _readThread = new Thread(ReadLoop) { IsBackground = true, Name = "G27-ReadLoop" };
         _readThread.Start();
 
-        StatusChanged?.Invoke(this, $"Connected: {reopened.GetFriendlyName()} (maxIn={InputReportLength})");
+        StatusChanged?.Invoke(this, statusMessage);
     }
 
     /// <summary>
