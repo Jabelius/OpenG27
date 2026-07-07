@@ -28,17 +28,6 @@ public sealed class DeviceConfig
     /// <summary>Wheel rotation range in degrees, applied via <see cref="Lg4ffReports.SetRange"/>.</summary>
     public int RotationDeg { get; set; } = 900;
 
-    /// <summary>
-    /// OPT-IN: when true (and telemetry is fresh and the wheel is connected),
-    /// the wheel's rotation range auto-matches the current car via WF2's
-    /// <c>steeringWheelLockToLock</c> telemetry, overriding the manual
-    /// <see cref="RotationDeg"/> while active (the manual value is preserved
-    /// and restored when the feature is off or telemetry goes stale). DEFAULT
-    /// false for back-compat: missing from older config JSON deserializes to
-    /// <c>false</c>.
-    /// </summary>
-    public bool AutoRangeFromGame { get; set; } = false;
-
     /// <summary>Overall force-feedback output multiplier, 1.0 = 100%.</summary>
     public double MasterGain { get; set; } = 1.0;
 
@@ -87,57 +76,22 @@ public sealed class DeviceConfig
     public int RpmLedPercent { get; set; } = 0;
 
     /// <summary>
-    /// What drives the rev-LED bar. <see cref="RpmLedSource.Manual"/> (default)
-    /// uses <see cref="RpmLedPercent"/>; an axis source maps that input's live
-    /// normalized value onto the LEDs every UI tick, so the bar works as e.g. a
-    /// throttle meter in games that don't control the LEDs. Missing from older
+    /// The GLOBAL (non-telemetry) driver of the rev-LED bar.
+    /// <see cref="RpmLedSource.Manual"/> (default) uses <see cref="RpmLedPercent"/>;
+    /// an axis source maps that input's live normalized value onto the LEDs
+    /// every UI tick, so the bar works as e.g. a throttle meter in games that
+    /// don't control the LEDs. Driving the LEDs from real engine RPM is now a
+    /// per-game-profile setting (<see cref="GameProfile.LedsFromTelemetryRpm"/>),
+    /// which overrides this only while its game is active. Missing from older
     /// config JSON deserializes to <see cref="RpmLedSource.Manual"/>.
     /// </summary>
     public RpmLedSource RpmLedSource { get; set; } = RpmLedSource.Manual;
 
-    // ---- Wreckfest 2 UDP telemetry -----------------------------------------
-
-    /// <summary>
-    /// When true, the app listens for Wreckfest 2 "Pino" UDP telemetry so the
-    /// rev-LEDs (via <see cref="OpenG27FFB.Core.RpmLedSource.GameTelemetry"/>)
-    /// and the opt-in Game-FFB path can use live game data. Missing from older
-    /// config JSON deserializes to <c>true</c> (the property initializer
-    /// default), since System.Text.Json only overwrites properties present in
-    /// the JSON.
-    /// </summary>
-    public bool TelemetryEnabled { get; set; } = true;
-
-    /// <summary>
-    /// UDP port the telemetry listener binds on loopback. Must match WF2's
-    /// savegame telemetry config.json (udp port, default 23123). Missing from
-    /// older config JSON deserializes to
-    /// <see cref="TelemetryListener.DefaultPort"/>.
-    /// </summary>
-    public int TelemetryPort { get; set; } = TelemetryListener.DefaultPort;
-
-    /// <summary>
-    /// OPT-IN: when true (and telemetry is running and the wheel is connected),
-    /// the game's own force (InputExtended.ffbForce) is streamed to the wheel
-    /// as constant force — real collision/gravel/steering feel. DEFAULT false
-    /// for safety: the user opts in and tests carefully. Missing from older
-    /// config JSON deserializes to <c>false</c>.
-    /// </summary>
-    public bool GameFfbEnabled { get; set; } = false;
-
-    /// <summary>
-    /// Game-FFB strength as a percentage (0..150, default 100) applied on top
-    /// of <see cref="MasterGain"/> when scaling <c>ffbForce</c> to the
-    /// constant-force byte. Missing from older config JSON deserializes to 100
-    /// (the property initializer default), since System.Text.Json only
-    /// overwrites properties present in the JSON.
-    /// </summary>
-    public int GameFfbGain { get; set; } = 100;
-
-    /// <summary>
-    /// Flips the sign of the streamed game force. The game's ffbForce sign
-    /// convention may not match the G27's constant-force direction on real
-    /// hardware, so this lets the user correct it without a rebuild. Missing
-    /// from older config JSON deserializes to <c>false</c>.
-    /// </summary>
-    public bool GameFfbInvert { get; set; } = false;
+    // NOTE: Wreckfest 2 UDP telemetry, Game-FFB and auto-range settings used to
+    // live here as global settings. They are now per-game-profile (see
+    // GameProfile), because they are game-specific — only games that emit WF2
+    // "Pino" telemetry can use them. Older config JSON that still contains the
+    // removed TelemetryEnabled/TelemetryPort/GameFfbEnabled/GameFfbGain/
+    // GameFfbInvert/AutoRangeFromGame properties still loads fine: System.Text.Json
+    // ignores unknown properties by default.
 }

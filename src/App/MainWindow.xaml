@@ -206,9 +206,6 @@
                                 <TextBox x:Name="RotationValueLabel" Text="900" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=RotationSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                                 <Button x:Name="ApplyRotationButton" Content="Apply" Width="90" Margin="12,0,0,0" Click="ApplyRotationButton_Click"/>
                             </StackPanel>
-                            <CheckBox x:Name="AutoRangeCheckBox" Content="Auto-match rotation to car (game telemetry)" Margin="200,0,0,10"
-                                      ToolTip="When on, the wheel's lock-to-lock rotation automatically matches whatever car you're driving in Wreckfest 2 (from the game's steeringWheelLockToLock telemetry), overriding the manual Rotation above while it's active. Requires WF2 telemetry enabled and the wheel connected; turning it off restores your manual Rotation setting."
-                                      Checked="AutoRangeCheckBox_Changed" Unchecked="AutoRangeCheckBox_Changed"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Master Gain (0..150%):" Width="200" VerticalAlignment="Center"
                                            ToolTip="Overall strength of all force feedback. 100% = normal. Turn it down if the wheel feels too heavy or fights you; up for stronger forces."/>
@@ -331,39 +328,9 @@
                         </StackPanel>
                     </GroupBox>
 
-                    <GroupBox Header="WRECKFEST 2 TELEMETRY" Margin="0,0,0,8">
-                        <StackPanel Margin="6">
-                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
-                                       Text="Listens for Wreckfest 2's official 'Pino' UDP telemetry on loopback. Enable it to drive the rev-LEDs from real engine RPM (pick 'Game RPM (WF2)' as the LED source above) and to use Game force feedback below. In WF2, enable UDP telemetry in the savegame telemetry config.json (set udp enabled=1 and the matching port)."/>
-                            <CheckBox x:Name="TelemetryEnabledCheckBox" Content="Enable WF2 telemetry listener" Margin="0,0,0,8"
-                                      ToolTip="When on, the app binds a UDP socket on 127.0.0.1 and decodes WF2 Main packets. The Monitor tab shows live status, packet counts, RPM and ffbForce."
-                                      Checked="TelemetryEnabledCheckBox_Changed" Unchecked="TelemetryEnabledCheckBox_Changed"/>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="UDP port (default 23123):" Width="200" VerticalAlignment="Center"
-                                           ToolTip="Must match the port in WF2's savegame telemetry config.json (udp). Default 23123. Change it and press Enter to rebind the listener."/>
-                                <TextBox x:Name="TelemetryPortBox" Text="23123" Width="80" VerticalContentAlignment="Center" TextAlignment="Right"
-                                         ToolTip="Type the port and press Enter" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="TelemetryPortBox_LostFocus" KeyDown="TelemetryPortBox_KeyDown"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </GroupBox>
-
-                    <GroupBox Header="GAME FORCE FEEDBACK (WF2 telemetry)" Margin="0,0,0,8">
-                        <StackPanel Margin="6">
-                            <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
-                                       Text="OPT-IN: streams Wreckfest 2's own force (ffbForce) to the wheel as constant force — real collision, gravel and steering feel straight from the game's physics. Requires telemetry enabled and the wheel connected. It runs through the safety layer (clamp + slew-rate limit + watchdog that centers the wheel if the game pauses/closes). It can coexist with, or replace, the autocenter/damper/friction above — for pure game feel, set those to 0. OFF by default: turn it on and test carefully, starting with a low gain."/>
-                            <CheckBox x:Name="GameFfbEnabledCheckBox" Content="Enable Game force feedback from WF2" Margin="0,0,0,8"
-                                      ToolTip="Streams the game's ffbForce to the wheel as constant force. Start with low gain and be ready to disconnect if the wheel feels wrong."
-                                      Checked="GameFfbEnabledCheckBox_Changed" Unchecked="GameFfbEnabledCheckBox_Changed"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                <TextBlock Text="Game FFB gain (0..150%):" Width="200" VerticalAlignment="Center"
-                                           ToolTip="Scales the game's force before it reaches the wheel (on top of Master Gain). 100% = as the game sends it. Lower it if collisions feel too violent; raise it for stronger feel."/>
-                                <Slider x:Name="GameFfbGainSlider" Minimum="0" Maximum="150" Value="100" Width="300" TickFrequency="10" ValueChanged="GameFfbGainSlider_ValueChanged"/>
-                                <TextBox x:Name="GameFfbGainValueLabel" Text="100%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=GameFfbGainSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
-                            </StackPanel>
-                            <CheckBox x:Name="GameFfbInvertCheckBox" Content="Invert force direction"
-                                      ToolTip="Flip this if the wheel pushes the wrong way (fights you instead of helping, or pulls the opposite direction to what's happening on screen). The game's sign convention may not match the G27's."
-                                      Checked="GameFfbInvertCheckBox_Changed" Unchecked="GameFfbInvertCheckBox_Changed"/>
-                        </StackPanel>
+                    <GroupBox Header="WRECKFEST 2 TELEMETRY / GAME FFB" Margin="0,0,0,8">
+                        <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="6"
+                                   Text="Telemetry, Game force feedback, auto-range and RPM-driven LEDs are now per-game settings — configure them on the game's profile in the Profiles tab (Edit → 'Telemetry (game-specific)'). They only run while that game is detected. Live telemetry status is shown on the Monitor tab."/>
                     </GroupBox>
                     </StackPanel>
                 </ScrollViewer>

@@ -7,9 +7,8 @@ namespace OpenG27FFB.App.Logic;
 
 /// <summary>
 /// Display-only converter that turns a <see cref="RpmLedSource"/> enum value
-/// into a friendly combo-box label (e.g. GameTelemetry -> "Game RPM (WF2)").
-/// The combo's SelectedItem stays the enum value itself; this only affects how
-/// each item is rendered.
+/// into a friendly combo-box label. The combo's SelectedItem stays the enum
+/// value itself; this only affects how each item is rendered.
 /// </summary>
 public sealed class RpmLedSourceLabelConverter : IValueConverter
 {
@@ -20,7 +19,6 @@ public sealed class RpmLedSourceLabelConverter : IValueConverter
         RpmLedSource.Brake => "Brake",
         RpmLedSource.Clutch => "Clutch",
         RpmLedSource.Steering => "Steering",
-        RpmLedSource.GameTelemetry => "Game RPM (WF2)",
         _ => value?.ToString() ?? string.Empty
     };
 

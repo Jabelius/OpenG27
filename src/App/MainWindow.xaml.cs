@@ -188,7 +188,8 @@ public partial class MainWindow : Window
         _gameDetector.GameDeactivated += (_, profile) => Dispatcher.Invoke(() => OnGameDeactivated(profile));
         _gameDetector.Start();
 
-        StartTelemetry();
+        // Telemetry is no longer started globally here — its lifecycle is tied
+        // to the active game profile (see OnGameActivated/OnGameDeactivated).
 
         if (_config.AutoConnectOnStartup)
             _ = AutoConnectOnStartupAsync();
@@ -410,10 +411,12 @@ public partial class MainWindow : Window
             // map that input's live value onto the LED bar so the wheel's lights
             // work as a meter even in games that don't drive the LEDs. Steering
             // uses its absolute deflection (center = off, full lock = all lit).
-            // Only the input-axis sources map from the wheel report here;
-            // Manual is slider-driven and GameTelemetry is handled in
-            // ProcessTelemetryTick() from live game RPM.
-            if (_config.RpmLedSource is RpmLedSource.Throttle or RpmLedSource.Brake
+            // Only the input-axis sources map from the wheel report here; Manual
+            // is slider-driven. Skipped when the active profile drives the LEDs
+            // from RPM (handled in ProcessTelemetryTick() from live game RPM),
+            // so the profile's shift indicator wins while its game is running.
+            if (_activeGameProfile?.LedsFromTelemetryRpm != true &&
+                _config.RpmLedSource is RpmLedSource.Throttle or RpmLedSource.Brake
                 or RpmLedSource.Clutch or RpmLedSource.Steering)
                 ApplyAxisLeds(_config.RpmLedSource switch
                 {
@@ -836,24 +839,6 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Opt-in "auto-match rotation to car" toggle. When turned on, the wheel's
-    /// rotation range starts following WF2's per-car steeringWheelLockToLock on
-    /// the next fresh telemetry tick (see <see cref="ApplyAutoRangeTick"/>);
-    /// when turned off, that method restores the manual <see cref="_config"/>.RotationDeg
-    /// to the wheel on the next tick. The manual Rotation setting is never
-    /// overwritten by auto-range.
-    /// </summary>
-    private void AutoRangeCheckBox_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsInitialized) return; // fires during XAML load before named elements exist
-        _config.AutoRangeFromGame = AutoRangeCheckBox.IsChecked == true;
-        ShowLiveApplied(_config.AutoRangeFromGame
-            ? "Auto-range ON — rotation follows the car"
-            : "Auto-range off — manual rotation restored");
-        SchedulePersist();
-    }
-
     private void MasterGainSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
@@ -1081,22 +1066,17 @@ public partial class MainWindow : Window
     // ---- Wreckfest 2 telemetry: lifecycle + per-tick consumption ------------
 
     /// <summary>
-    /// Starts the UDP telemetry listener when <see cref="DeviceConfig.TelemetryEnabled"/>
-    /// is on. A bind failure (e.g. port already in use) is surfaced to the
-    /// status line via the listener's own StatusChanged event rather than
-    /// thrown, so the app keeps running.
+    /// Starts the UDP telemetry listener on <paramref name="port"/>. Called from
+    /// <see cref="OnGameActivated"/> when the detected profile has
+    /// <see cref="GameProfile.TelemetryEnabled"/> set. A bind failure (e.g. port
+    /// already in use) is surfaced to the status line via the listener's own
+    /// StatusChanged event rather than thrown, so the app keeps running.
     /// </summary>
-    private void StartTelemetry()
+    private void StartTelemetry(int port)
     {
         StopTelemetry();
 
-        if (!_config.TelemetryEnabled)
-        {
-            _telemetryRunning = false;
-            return;
-        }
-
-        _telemetry = new TelemetryListener(_config.TelemetryPort);
+        _telemetry = new TelemetryListener(port);
         _telemetry.MainReceived += OnTelemetryMainReceived; // background thread
         _telemetry.StatusChanged += msg => Dispatcher.Invoke(() => StatusText.Text = msg);
         _telemetry.Start();
@@ -1137,10 +1117,12 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Per-UI-tick consumption of the latest telemetry: refreshes the Monitor
-    /// status readout, drives the rev-LEDs when the LED source is
-    /// <see cref="RpmLedSource.GameTelemetry"/>, and streams the game force to
-    /// the wheel when Game-FFB is enabled. All wheel writes happen here on the
-    /// UI thread.
+    /// status readout, drives the rev-LEDs from RPM when the active profile has
+    /// <see cref="GameProfile.LedsFromTelemetryRpm"/>, and streams the game
+    /// force to the wheel when the active profile has
+    /// <see cref="GameProfile.GameFfbEnabled"/>. All telemetry behavior keys off
+    /// the ACTIVE game profile (not global config); with no active profile there
+    /// is nothing to do. All wheel writes happen here on the UI thread.
     /// </summary>
     private void ProcessTelemetryTick()
     {
@@ -1161,13 +1143,15 @@ public partial class MainWindow : Window
         double ageMs = have ? (DateTime.UtcNow - lastUtc).TotalMilliseconds : double.MaxValue;
         bool fresh = have && ageMs < TelemetryStaleMs;
 
+        GameProfile? profile = _activeGameProfile;
+
         UpdateTelemetryStatusReadout(data, have, fresh, packetCount, mainCount);
 
         // Auto-range: match the wheel's rotation range to the current car.
         ApplyAutoRangeTick(data, fresh);
 
-        // Rev-LEDs from real engine RPM (shift indicator).
-        if (_config.RpmLedSource == RpmLedSource.GameTelemetry)
+        // Rev-LEDs from real engine RPM (shift indicator) — profile-driven.
+        if (profile?.LedsFromTelemetryRpm == true)
         {
             if (fresh)
             {
@@ -1182,14 +1166,20 @@ public partial class MainWindow : Window
         }
 
         // Opt-in Game-FFB: feed the WheelOutput every tick. When telemetry is
-        // fresh and enabled we command the mapped game force; otherwise we
-        // command center (0) so the slew limiter ramps the wheel back rather
-        // than leaving a force stuck if the game pauses/closes.
+        // fresh and the active profile enables it we command the mapped game
+        // force; otherwise we command center (0) so the slew limiter ramps the
+        // wheel back rather than leaving a force stuck if the game pauses/closes.
+        bool gameFfbEnabled = profile?.GameFfbEnabled == true;
         if (_gameFfbOutput is { } ffb)
         {
-            double target = (fresh && _config.GameFfbEnabled) ? MapGameFfbForce(data) : 0.0;
+            double target = (fresh && gameFfbEnabled) ? MapGameFfbForce(data) : 0.0;
             try { ffb.SetForce(target); }
             catch (Exception ex) { StatusText.Text = $"Game FFB write failed: {ex.Message}"; }
+            TelemetryStatusLabel.Text += $"\nGame FFB: on — force {target:+0.00;-0.00;0.00}";
+        }
+        else if (gameFfbEnabled)
+        {
+            TelemetryStatusLabel.Text += "\nGame FFB: enabled, waiting for wheel connection + telemetry";
         }
     }
 
@@ -1213,7 +1203,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyAutoRangeTick(Wf2Telemetry data, bool fresh)
     {
-        bool active = _config.AutoRangeFromGame && fresh && _device.Transport is not null;
+        bool active = _activeGameProfile?.AutoRangeFromGame == true && fresh && _device.Transport is not null;
 
         if (active && _device.Transport is { } t)
         {
@@ -1240,12 +1230,16 @@ public partial class MainWindow : Window
         // the game closing — returns to the manual setting), then reset state.
         if (_autoRangeWasActive)
         {
+            // Restore the base rotation range: the active profile's while it is
+            // still running (auto-range merely paused on stale telemetry), or
+            // the app's manual setting once the profile has deactivated.
+            int restoreDeg = _activeGameProfile?.RotationDeg ?? _config.RotationDeg;
             if (_device.Transport is { } t2)
             {
-                SafeWrite(t2, Lg4ffReports.SetRange(_config.RotationDeg));
-                _appliedRotationDeg = _config.RotationDeg;
+                SafeWrite(t2, Lg4ffReports.SetRange(restoreDeg));
+                _appliedRotationDeg = restoreDeg;
                 RefreshAppliedSettingsReadout();
-                ShowLiveApplied($"Rotation {_config.RotationDeg}° (manual restored)");
+                ShowLiveApplied($"Rotation {restoreDeg}° (base restored)");
             }
             _autoRangeWasActive = false;
             _lastAutoRangeDeg = -1;
@@ -1261,8 +1255,10 @@ public partial class MainWindow : Window
     private double MapGameFfbForce(Wf2Telemetry data)
     {
         double f = data.FfbForce;
-        if (_config.GameFfbInvert) f = -f;
-        return f * (_config.GameFfbGain / 100.0) * _config.MasterGain;
+        GameProfile? profile = _activeGameProfile;
+        if (profile?.GameFfbInvert == true) f = -f;
+        int gain = profile?.GameFfbGain ?? 100;
+        return f * (gain / 100.0) * _config.MasterGain;
     }
 
     /// <summary>
@@ -1273,11 +1269,12 @@ public partial class MainWindow : Window
     /// </summary>
     private void EnsureGameFfbOutput()
     {
-        bool shouldRun = _config.GameFfbEnabled && _telemetryRunning && _device.Transport is not null;
+        GameProfile? profile = _activeGameProfile;
+        bool shouldRun = profile?.GameFfbEnabled == true && _telemetryRunning && _device.Transport is not null;
 
         if (shouldRun && _gameFfbOutput is null && _device.Transport is { } t)
         {
-            _gameFfbOutput = new WheelOutput(t, new WheelOutputOptions(GameFfbMaxSlew, GameFfbWatchdogMs, _config.RotationDeg));
+            _gameFfbOutput = new WheelOutput(t, new WheelOutputOptions(GameFfbMaxSlew, GameFfbWatchdogMs, profile!.RotationDeg));
         }
         else if (!shouldRun && _gameFfbOutput is not null)
         {
@@ -1301,18 +1298,26 @@ public partial class MainWindow : Window
         ApplyPersistentFfbSettings(); // no-op if disconnected
     }
 
-    /// <summary>Compact WF2 telemetry status shown on the Monitor tab.</summary>
+    /// <summary>Compact WF2 telemetry status shown on the Monitor tab — reflects whatever the active profile is doing.</summary>
     private void UpdateTelemetryStatusReadout(Wf2Telemetry data, bool have, bool fresh, long packetCount, long mainCount)
     {
-        if (!_config.TelemetryEnabled)
+        GameProfile? profile = _activeGameProfile;
+
+        if (profile is null)
         {
-            TelemetryStatusLabel.Text = "Telemetry disabled (enable it in Settings).";
+            TelemetryStatusLabel.Text = "No active game profile — telemetry idle. Telemetry is per-profile (Profiles tab).";
+            return;
+        }
+
+        if (!profile.TelemetryEnabled)
+        {
+            TelemetryStatusLabel.Text = $"{profile.Name}: telemetry disabled in this profile (enable it in the Profiles tab).";
             return;
         }
 
         if (!_telemetryRunning)
         {
-            TelemetryStatusLabel.Text = $"Telemetry NOT listening (port {_config.TelemetryPort} — bind failed?).";
+            TelemetryStatusLabel.Text = $"{profile.Name}: telemetry NOT listening (port {profile.TelemetryPort} — bind failed?).";
             return;
         }
 
@@ -1322,7 +1327,7 @@ public partial class MainWindow : Window
             : "no data yet";
 
         TelemetryStatusLabel.Text =
-            $"Port {_config.TelemetryPort} — {signal}  |  packets {packetCount} (main {mainCount})  |  {live}";
+            $"{profile.Name} — port {profile.TelemetryPort} — {signal}  |  packets {packetCount} (main {mainCount})  |  {live}";
     }
 
     /// <summary>
@@ -1619,6 +1624,18 @@ public partial class MainWindow : Window
         _activeGameProfile = profile;
         RefreshGameProfilesUi();
 
+        // Telemetry lifecycle is tied to the active profile: start the listener
+        // (on the profile's port) only if this profile opts into telemetry;
+        // otherwise make sure nothing is left listening from before.
+        if (profile.TelemetryEnabled)
+            StartTelemetry(profile.TelemetryPort);
+        else
+            StopTelemetry();
+
+        // Force the next LED write regardless of prior state, so a profile that
+        // drives LEDs from RPM takes over cleanly.
+        _lastLedMask = -1;
+
         if (_device.Transport is not { } t)
         {
             StatusText.Text = $"{profile.Name} detected — game running but wheel not connected.";
@@ -1632,17 +1649,29 @@ public partial class MainWindow : Window
         _appliedDamperStrength = profile.DamperStrength;
         RefreshAppliedSettingsReadout();
 
-        StatusText.Text = $"{profile.Name} detected — applied {profile.RotationDeg}°, autocenter {profile.AutocenterStrength}%, damper {profile.DamperStrength}%";
+        StatusText.Text = $"{profile.Name} detected — applied {profile.RotationDeg}°, autocenter {profile.AutocenterStrength}%, damper {profile.DamperStrength}%"
+            + (profile.TelemetryEnabled ? $" | telemetry on (port {profile.TelemetryPort})" : string.Empty);
     }
 
     /// <summary>
     /// Reverts the wheel to the app's own Settings-tab values when a
-    /// detected game's process is no longer running.
+    /// detected game's process is no longer running, and stops the profile's
+    /// telemetry listener + game-FFB and restores the global LED source.
     /// </summary>
     private void OnGameDeactivated(GameProfile profile)
     {
         _activeGameProfile = null;
         RefreshGameProfilesUi();
+
+        // Stop the listener (and the game-FFB WheelOutput it feeds — its Dispose
+        // ramps the wheel back to center) now that the profile is gone.
+        StopTelemetry();
+
+        // Restore the user's global LED behavior: force the next write and
+        // re-push the manual LED value if that is the selected source (axis
+        // sources resume on their own from the next UI tick).
+        _lastLedMask = -1;
+        RestoreGlobalLedsAfterProfile();
 
         if (_device.Transport is not { } t)
         {
@@ -1660,93 +1689,37 @@ public partial class MainWindow : Window
         StatusText.Text = $"{profile.Name} closed — reverted to app settings ({_config.RotationDeg}°, autocenter {_config.AutocenterStrength}%, damper {_config.DamperStrength}%)";
     }
 
+    /// <summary>
+    /// After a profile that drove the LEDs from RPM deactivates, re-establish
+    /// the global <see cref="DeviceConfig.RpmLedSource"/>: Manual re-pushes the
+    /// slider's test value immediately; axis sources resume from the next
+    /// <see cref="UiTimer_Tick"/>. No-op when disconnected.
+    /// </summary>
+    private void RestoreGlobalLedsAfterProfile()
+    {
+        if (_config.RpmLedSource != RpmLedSource.Manual)
+            return;
+
+        if (_device.Transport is { } t)
+        {
+            SafeWrite(t, Lg4ffReports.SetLeds(Lg4ffReports.LedBarForPercent(_config.RpmLedPercent)));
+            _appliedRpmLedPercent = _config.RpmLedPercent;
+            RefreshAppliedSettingsReadout();
+        }
+    }
+
     private void AutoConnectOnStartupCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
         _config.AutoConnectOnStartup = AutoConnectOnStartupCheckBox.IsChecked == true;
     }
 
-    // ---- Settings: WF2 telemetry + Game-FFB (live-apply + debounced save) ----
-
-    private void TelemetryEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsInitialized) return; // fires during XAML load before named elements exist
-        _config.TelemetryEnabled = TelemetryEnabledCheckBox.IsChecked == true;
-        StartTelemetry(); // (re)start or stop the listener to match
-        ShowLiveApplied(_config.TelemetryEnabled ? "Telemetry enabled" : "Telemetry disabled");
-        SchedulePersist();
-    }
-
-    /// <summary>Enter commits the typed UDP port and restarts the listener.</summary>
-    private void TelemetryPortBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            CommitTelemetryPort();
-            Keyboard.ClearFocus();
-            e.Handled = true;
-        }
-    }
-
-    private void TelemetryPortBox_LostFocus(object sender, RoutedEventArgs e) => CommitTelemetryPort();
-
-    /// <summary>
-    /// Parses/clamps the telemetry port box to a valid range, restarts the
-    /// listener on the new port, and debounce-persists. Re-syncs the box text
-    /// so an invalid entry snaps back to the authoritative value.
-    /// </summary>
-    private void CommitTelemetryPort()
-    {
-        if (!IsInitialized) return;
-
-        if (int.TryParse(TelemetryPortBox.Text, out int port))
-        {
-            port = Math.Clamp(port, 1, 65535);
-            if (port != _config.TelemetryPort)
-            {
-                _config.TelemetryPort = port;
-                StartTelemetry();
-                ShowLiveApplied($"Telemetry port {port} applied");
-                SchedulePersist();
-            }
-        }
-
-        TelemetryPortBox.Text = _config.TelemetryPort.ToString();
-    }
-
-    private void GameFfbEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsInitialized) return; // fires during XAML load before named elements exist
-        _config.GameFfbEnabled = GameFfbEnabledCheckBox.IsChecked == true;
-
-        // EnsureGameFfbOutput (called each telemetry tick) creates/tears down
-        // the WheelOutput to match; disabling immediately centers the wheel.
-        if (!_config.GameFfbEnabled)
-            DisposeGameFfbOutput();
-
-        ShowLiveApplied(_config.GameFfbEnabled ? "Game FFB ON — test carefully" : "Game FFB off");
-        SchedulePersist();
-    }
-
-    private void GameFfbGainSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (!IsInitialized) return; // fires during XAML load before named elements exist
-        int pct = (int)Math.Round(e.NewValue);
-        GameFfbGainValueLabel.Text = $"{pct}%";
-        _config.GameFfbGain = pct;
-        // No wheel write here — the mapped force is recomputed from _config on
-        // the next telemetry tick, so the new gain is "live" immediately.
-        ShowLiveApplied($"Game FFB gain {pct}% applied");
-        SchedulePersist();
-    }
-
-    private void GameFfbInvertCheckBox_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsInitialized) return; // fires during XAML load before named elements exist
-        _config.GameFfbInvert = GameFfbInvertCheckBox.IsChecked == true;
-        ShowLiveApplied(_config.GameFfbInvert ? "Game FFB inverted" : "Game FFB normal sign");
-        SchedulePersist();
-    }
+    // ---- Settings: WF2 telemetry + Game-FFB moved to per-game profiles -------
+    //
+    // The telemetry / Game-FFB / auto-range / RPM-LED settings that used to live
+    // on the Settings tab are now per-game-profile (see GameProfile and the
+    // GameProfileEditorWindow), because they are game-specific. Their handlers
+    // and the DeviceConfig fields they wrote were removed with them.
 
     private void SaveConfigButton_Click(object sender, RoutedEventArgs e)
     {
@@ -1780,7 +1753,6 @@ public partial class MainWindow : Window
     private void ApplyConfigToUi()
     {
         RotationSlider.Value = _config.RotationDeg;
-        AutoRangeCheckBox.IsChecked = _config.AutoRangeFromGame;
         MasterGainSlider.Value = _config.MasterGain * 100.0;
         DeadzoneSlider.Value = _config.Deadzone * 100.0;
         AutocenterStrengthSlider.Value = _config.AutocenterStrength;
@@ -1792,12 +1764,6 @@ public partial class MainWindow : Window
         ClutchDeadzoneSlider.Value = _config.Clutch.Deadzone * 100.0;
         RpmLedSlider.Value = _config.RpmLedPercent;
         AutoConnectOnStartupCheckBox.IsChecked = _config.AutoConnectOnStartup;
-
-        TelemetryEnabledCheckBox.IsChecked = _config.TelemetryEnabled;
-        TelemetryPortBox.Text = _config.TelemetryPort.ToString();
-        GameFfbEnabledCheckBox.IsChecked = _config.GameFfbEnabled;
-        GameFfbGainSlider.Value = _config.GameFfbGain;
-        GameFfbInvertCheckBox.IsChecked = _config.GameFfbInvert;
 
         SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
         SteeringLeftCapturedLabel.Text = _config.Steering.Left.ToString("X4");

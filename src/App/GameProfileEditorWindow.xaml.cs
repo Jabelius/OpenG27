@@ -4,9 +4,11 @@ using OpenG27FFB.Core;
 namespace OpenG27FFB.App;
 
 /// <summary>
-/// Modal editor for a single <see cref="GameProfile"/>'s fields (Name,
-/// process match, rotation, autocenter %, damper %). The caller reads
-/// <see cref="Result"/> after <see cref="Window.ShowDialog"/> returns true.
+/// Modal editor for a single <see cref="GameProfile"/>'s fields: Name, process
+/// match, rotation, autocenter %, damper %, plus the game-specific telemetry
+/// settings (telemetry enable + port, Game-FFB enable/gain/invert, auto-range,
+/// LEDs-from-RPM). The caller reads <see cref="Result"/> after
+/// <see cref="Window.ShowDialog"/> returns true.
 /// </summary>
 public partial class GameProfileEditorWindow : Window
 {
@@ -22,6 +24,14 @@ public partial class GameProfileEditorWindow : Window
         RotationSlider.Value = source.RotationDeg;
         AutocenterSlider.Value = source.AutocenterStrength;
         DamperSlider.Value = source.DamperStrength;
+
+        TelemetryEnabledCheckBox.IsChecked = source.TelemetryEnabled;
+        TelemetryPortBox.Text = source.TelemetryPort.ToString();
+        GameFfbEnabledCheckBox.IsChecked = source.GameFfbEnabled;
+        GameFfbGainSlider.Value = source.GameFfbGain;
+        GameFfbInvertCheckBox.IsChecked = source.GameFfbInvert;
+        AutoRangeCheckBox.IsChecked = source.AutoRangeFromGame;
+        LedsFromRpmCheckBox.IsChecked = source.LedsFromTelemetryRpm;
     }
 
     private void RotationSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -42,6 +52,12 @@ public partial class GameProfileEditorWindow : Window
         DamperValueLabel.Text = ((int)Math.Round(e.NewValue)).ToString();
     }
 
+    private void GameFfbGainSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        GameFfbGainValueLabel.Text = ((int)Math.Round(e.NewValue)).ToString();
+    }
+
     private void OkButton_Click(object sender, RoutedEventArgs e)
     {
         string name = NameTextBox.Text.Trim();
@@ -58,12 +74,23 @@ public partial class GameProfileEditorWindow : Window
             return;
         }
 
+        int port = TelemetryListener.DefaultPort;
+        if (int.TryParse(TelemetryPortBox.Text, out int parsedPort))
+            port = Math.Clamp(parsedPort, 1, 65535);
+
         Result = new GameProfile(
             Name: name,
             ProcessMatch: processMatch,
             RotationDeg: (int)Math.Round(RotationSlider.Value),
             AutocenterStrength: (int)Math.Round(AutocenterSlider.Value),
-            DamperStrength: (int)Math.Round(DamperSlider.Value));
+            DamperStrength: (int)Math.Round(DamperSlider.Value),
+            TelemetryEnabled: TelemetryEnabledCheckBox.IsChecked == true,
+            TelemetryPort: port,
+            GameFfbEnabled: GameFfbEnabledCheckBox.IsChecked == true,
+            GameFfbGain: (int)Math.Round(GameFfbGainSlider.Value),
+            GameFfbInvert: GameFfbInvertCheckBox.IsChecked == true,
+            AutoRangeFromGame: AutoRangeCheckBox.IsChecked == true,
+            LedsFromTelemetryRpm: LedsFromRpmCheckBox.IsChecked == true);
 
         DialogResult = true;
     }
