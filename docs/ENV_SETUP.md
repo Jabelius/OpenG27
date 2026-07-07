@@ -11,13 +11,24 @@ WingMan still present. Removing WingMan is required only to enable Memory Integr
 
 ## Steps (all reversible)
 
-1. **Back up drivers** — run `scripts\backup-wingman.cmd` **as Administrator**.
-   Confirm three package folders appear under `backup-drivers\`.
-2. **(Optional) Verify oem numbers first** — in an admin prompt:
-   `pnputil /enum-drivers` and confirm `oem64.inf`→`wmjoyhid.inf`,
-   `oem65.inf`→`wmvirhid.inf`, `oem66.inf`→`wmbenum.inf` (Provider: Logitech).
-   If they differ, edit the scripts to match.
-3. **Remove drivers** — run `scripts\remove-wingman.cmd` **as Administrator**.
+Run these in an **Administrator** command prompt.
+
+1. **Find the WingMan oem numbers** — `pnputil /enum-drivers` and note the
+   `oemNN.inf` names whose Provider is Logitech and Original Name is a `wm*.inf`
+   (typically `wmjoyhid.inf`, `wmvirhid.inf`, `wmbenum.inf`). On this machine they
+   were `oem64/oem65/oem66`; substitute whatever yours are below.
+2. **Back up the driver packages** (so removal is reversible):
+   ```
+   pnputil /export-driver oem64.inf backup-drivers
+   pnputil /export-driver oem65.inf backup-drivers
+   pnputil /export-driver oem66.inf backup-drivers
+   ```
+3. **Remove the drivers:**
+   ```
+   pnputil /delete-driver oem64.inf /uninstall /force
+   pnputil /delete-driver oem65.inf /uninstall /force
+   pnputil /delete-driver oem66.inf /uninstall /force
+   ```
 4. **Reboot.**
 5. **Re-test FFB** on the now generic-HID G27: launch the app
    (`dotnet run --project src\App`), Connect, and use the Monitor tab's FFB
@@ -31,6 +42,7 @@ WingMan still present. Removing WingMan is required only to enable Memory Integr
 1. Turn Memory Integrity **Off** (if on).
 2. Re-add the backed-up drivers (admin):
    `pnputil /add-driver "backup-drivers\*\*.inf" /install`
+   (points at the `backup-drivers` folder created in step 2 above)
 3. Reboot. The G27 rebinds to WingMan and behaves exactly as before.
 
 ## No virtual-device prerequisite

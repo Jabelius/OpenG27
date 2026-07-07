@@ -11,3 +11,6 @@ src/LogiSdkShim/*.dll
 src/LogiSdkShim/*.lib
 src/LogiSdkShim/*.o
 src/LogiSdkShim/*.exe
+
+# Local workflow scaffolding (not part of the project)
+.superpowers/
