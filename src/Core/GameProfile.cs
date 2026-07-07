@@ -1,6 +1,60 @@
 namespace OpenG27FFB.Core;
 
 /// <summary>
+/// The telemetry wire format a game emits. Telemetry-capability of a
+/// <see cref="GameProfile"/> is expressed by this format, not a bool: a profile
+/// is telemetry-capable iff <see cref="TelemetryFormat"/> is not
+/// <see cref="None"/>. The listener PORT is a STATIC property of the format
+/// (see <see cref="TelemetryFormats.PortFor"/>), never a user field.
+/// </summary>
+public enum TelemetryFormat
+{
+    /// <summary>No telemetry — a generic game profile (rotation/autocenter/damper only).</summary>
+    None = 0,
+
+    /// <summary>Wreckfest 2 "Pino" UDP telemetry (loopback UDP 23123).</summary>
+    WreckfestPino = 1,
+}
+
+/// <summary>
+/// Static, format-derived telemetry facts. The UDP port and parser are a
+/// property of the <see cref="TelemetryFormat"/>, not something the user types.
+/// </summary>
+public static class TelemetryFormats
+{
+    /// <summary>
+    /// The loopback UDP port a given format is received on. Only
+    /// <see cref="TelemetryFormat.WreckfestPino"/> has a real port
+    /// (<see cref="TelemetryListener.DefaultPort"/>).
+    /// </summary>
+    public static int PortFor(TelemetryFormat format) => format switch
+    {
+        TelemetryFormat.WreckfestPino => TelemetryListener.DefaultPort,
+        _ => TelemetryListener.DefaultPort,
+    };
+
+    /// <summary>
+    /// The Main-packet parser for a format: maps a datagram to a
+    /// <see cref="Wf2Telemetry"/>. Null for <see cref="TelemetryFormat.None"/>.
+    /// </summary>
+    public static TelemetryTryParse? ParserFor(TelemetryFormat format) => format switch
+    {
+        TelemetryFormat.WreckfestPino => PinoTelemetry.TryParseMain,
+        _ => null,
+    };
+
+    /// <summary>Short human-readable label for a format, for UI menus/labels.</summary>
+    public static string DisplayName(TelemetryFormat format) => format switch
+    {
+        TelemetryFormat.WreckfestPino => "Wreckfest 2 (Pino)",
+        _ => "None",
+    };
+}
+
+/// <summary>Delegate matching <see cref="PinoTelemetry.TryParseMain"/> so a format can carry its parser.</summary>
+public delegate bool TelemetryTryParse(ReadOnlySpan<byte> datagram, out Wf2Telemetry telemetry);
+
+/// <summary>
 /// A saved per-game wheel profile: rotation range, autocenter (spring) and
 /// damper strength, applied automatically to the wheel when a matching game
 /// process is detected running. <see cref="ProcessMatch"/> is matched
@@ -9,17 +63,18 @@ namespace OpenG27FFB.Core;
 /// <see cref="AutocenterStrength"/> and <see cref="DamperStrength"/> are
 /// percentages, 0..100 (0 = off).
 ///
-/// The telemetry fields (<see cref="TelemetryEnabled"/> onward) are game-specific:
-/// only games that emit Wreckfest 2 "Pino" UDP telemetry can use them, so they
-/// all default OFF for generic profiles. The app only listens for telemetry,
-/// streams Game-FFB, auto-ranges and drives RPM LEDs while THIS profile is the
-/// active (detected) one — see the App layer's game-activation lifecycle. The
-/// optional constructor parameters (with defaults) keep older 5-argument
-/// profile JSON loadable: System.Text.Json fills any missing property from the
-/// parameter's default value.
+/// Telemetry-capability is expressed by <see cref="TelemetryFormat"/>: a profile
+/// is telemetry-capable iff it is not <see cref="TelemetryFormat.None"/>. The
+/// listener port is derived statically from the format (see
+/// <see cref="TelemetryFormats.PortFor"/>) — it is NOT a user field. The tunables
+/// (<see cref="GameFfbEnabled"/> onward) only take effect while a telemetry-capable
+/// profile is the active (detected) one — see the App layer's game-activation
+/// lifecycle. The optional constructor parameters (with defaults) keep older
+/// 5-argument profile JSON loadable, and older JSON carrying the removed
+/// <c>TelemetryEnabled</c>/<c>TelemetryPort</c> properties still loads because
+/// System.Text.Json ignores unknown properties.
 /// </summary>
-/// <param name="TelemetryEnabled">Listen for WF2 "Pino" UDP telemetry while this profile is active.</param>
-/// <param name="TelemetryPort">UDP port the listener binds on loopback (must match WF2's savegame telemetry config.json; default 23123).</param>
+/// <param name="TelemetryFormat">Which telemetry wire format this game emits; <see cref="TelemetryFormat.None"/> for generic games (no telemetry UI, no listener).</param>
 /// <param name="GameFfbEnabled">OPT-IN: stream the game's own ffbForce to the wheel as constant force (real collision/steering feel).</param>
 /// <param name="GameFfbGain">Game-FFB strength percentage (0..150) applied on top of the master gain.</param>
 /// <param name="GameFfbInvert">Flip the sign of the streamed game force if the wheel pushes the wrong way.</param>
@@ -31,14 +86,16 @@ public sealed record GameProfile(
     int RotationDeg,
     int AutocenterStrength,
     int DamperStrength,
-    bool TelemetryEnabled = false,
-    int TelemetryPort = TelemetryListener.DefaultPort,
+    TelemetryFormat TelemetryFormat = TelemetryFormat.None,
     bool GameFfbEnabled = false,
     int GameFfbGain = 100,
     bool GameFfbInvert = false,
     bool AutoRangeFromGame = false,
     bool LedsFromTelemetryRpm = false)
 {
+    /// <summary>True when this profile emits telemetry the app can listen for.</summary>
+    public bool IsTelemetryCapable => TelemetryFormat != TelemetryFormat.None;
+
     /// <summary>
     /// Pure matcher: returns the first profile (in list order) whose
     /// <see cref="ProcessMatch"/> is a case-insensitive substring of any name

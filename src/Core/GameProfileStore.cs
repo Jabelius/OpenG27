@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OpenG27FFB.Core;
 
@@ -10,7 +11,13 @@ namespace OpenG27FFB.Core;
 /// </summary>
 public static class GameProfileStore
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+    // Enums are written by name (e.g. "WreckfestPino") for a readable, forward-
+    // compatible file. The same options are used to load so names round-trip.
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     /// <summary>Default game-profiles file location: %APPDATA%\OpenG27FFB\game-profiles.json.</summary>
     public static string DefaultPath { get; } = Path.Combine(
@@ -36,7 +43,7 @@ public static class GameProfileStore
             if (string.IsNullOrWhiteSpace(json))
                 return DefaultProfiles();
 
-            return JsonSerializer.Deserialize<List<GameProfile>>(json) ?? DefaultProfiles();
+            return JsonSerializer.Deserialize<List<GameProfile>>(json, SerializerOptions) ?? DefaultProfiles();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {

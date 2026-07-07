@@ -355,6 +355,8 @@
                             </ListBox>
 
                             <StackPanel Orientation="Horizontal">
+                                <Button x:Name="AddPresetButton" Content="Add preset ▾" Width="110" Margin="0,0,8,0" Click="AddPresetButton_Click"
+                                        ToolTip="Add a ready-to-use built-in game profile (e.g. Wreckfest 2), configured and working out-of-the-box."/>
                                 <Button x:Name="AddProfileButton" Content="Add" Width="90" Margin="0,0,8,0" Click="AddProfileButton_Click"/>
                                 <Button x:Name="EditProfileButton" Content="Edit" Width="90" Margin="0,0,8,0" Click="EditProfileButton_Click"/>
                                 <Button x:Name="DeleteProfileButton" Content="Delete" Width="90" Click="DeleteProfileButton_Click"/>

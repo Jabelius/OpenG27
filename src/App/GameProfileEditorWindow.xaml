@@ -16,7 +16,21 @@
                 <TextBox x:Name="NameTextBox" Margin="0,0,0,8"/>
 
                 <TextBlock Text="Process match (substring, case-insensitive):" Margin="0,0,0,2"/>
-                <TextBox x:Name="ProcessMatchTextBox" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                    <ComboBox x:Name="ProcessMatchCombo" IsEditable="True" Width="240" VerticalContentAlignment="Center"
+                              ToolTip="Matched case-insensitively as a substring of running process names. Pick a running process, browse for the .exe, or type it. E.g. 'Wreckfest2' matches the process 'Wreckfest2'."/>
+                    <Button x:Name="RefreshProcessesButton" Content="Refresh" Width="70" Margin="8,0,0,0" Click="RefreshProcessesButton_Click"
+                            ToolTip="Re-read the list of currently-running processes."/>
+                    <Button x:Name="BrowseExeButton" Content="Browse .exe…" Width="100" Margin="8,0,0,0" Click="BrowseExeButton_Click"
+                            ToolTip="Pick the game's .exe; the process match is set to its file name without extension."/>
+                </StackPanel>
+                <TextBlock Text="Pick a running process, browse for the .exe, or type it (substring, case-insensitive)."
+                           FontStyle="Italic" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                <TextBlock Text="Telemetry format:" Margin="0,0,0,2"/>
+                <ComboBox x:Name="TelemetryFormatCombo" Width="240" HorizontalAlignment="Left" Margin="0,0,0,8"
+                          SelectionChanged="TelemetryFormatCombo_SelectionChanged"
+                          ToolTip="Choose the telemetry a game emits. 'None' (default) is a plain profile with no telemetry. Selecting a format reveals its Game-FFB / auto-range / RPM-LED options."/>
 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <TextBlock Text="Rotation°:" Width="140" VerticalAlignment="Center"/>
@@ -36,21 +50,17 @@
                     <TextBlock x:Name="DamperValueLabel" Text="0" Width="50" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
 
-                <!-- Game-specific telemetry section -->
-                <Border BorderBrush="Gray" BorderThickness="1" Padding="8" Margin="0,0,0,12">
+                <!-- Game-specific telemetry section: shown only for telemetry-capable formats -->
+                <Border x:Name="TelemetrySection" BorderBrush="Gray" BorderThickness="1" Padding="8" Margin="0,0,0,12" Visibility="Collapsed">
                     <StackPanel>
                         <TextBlock Text="Telemetry (game-specific)" FontWeight="Bold" Margin="0,0,0,4"/>
                         <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
-                                   Text="Only for games that emit Wreckfest 2 'Pino' UDP telemetry. Leave OFF for generic games. These run only while THIS game is detected."/>
-
-                        <CheckBox x:Name="TelemetryEnabledCheckBox" Content="Enable WF2 telemetry listener" Margin="0,0,0,8"
-                                  ToolTip="When on, the app binds a UDP socket on 127.0.0.1 and decodes WF2 Main packets while this game runs. The Monitor tab shows live status, packet counts, RPM and ffbForce."/>
+                                   Text="These run only while THIS game is detected. The listener binds a UDP socket on 127.0.0.1 and decodes the game's telemetry to drive Game-FFB, auto-range and RPM LEDs."/>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <TextBlock Text="UDP port:" Width="140" VerticalAlignment="Center"
-                                       ToolTip="Must match the port in WF2's savegame telemetry config.json (udp). Default 23123."/>
-                            <TextBox x:Name="TelemetryPortBox" Text="23123" Width="80" VerticalContentAlignment="Center" TextAlignment="Right"
-                                     ToolTip="UDP port, 1..65535 (default 23123)."/>
+                            <TextBlock Text="Listener port:" Width="140" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TelemetryPortLabel" Text="UDP 23123" VerticalAlignment="Center" FontWeight="Bold"
+                                       ToolTip="Fixed by the telemetry format (WF2 'Pino' savegame telemetry config.json uses 23123). Not user-configurable."/>
                         </StackPanel>
 
                         <CheckBox x:Name="GameFfbEnabledCheckBox" Content="Enable Game force feedback (ffbForce)" Margin="0,0,0,8"

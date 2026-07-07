@@ -1067,8 +1067,9 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Starts the UDP telemetry listener on <paramref name="port"/>. Called from
-    /// <see cref="OnGameActivated"/> when the detected profile has
-    /// <see cref="GameProfile.TelemetryEnabled"/> set. A bind failure (e.g. port
+    /// <see cref="OnGameActivated"/> when the detected profile's
+    /// <see cref="GameProfile.TelemetryFormat"/> is not None (port derived via
+    /// <see cref="TelemetryFormats.PortFor"/>). A bind failure (e.g. port
     /// already in use) is surfaced to the status line via the listener's own
     /// StatusChanged event rather than thrown, so the app keeps running.
     /// </summary>
@@ -1309,15 +1310,17 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!profile.TelemetryEnabled)
+        if (profile.TelemetryFormat == TelemetryFormat.None)
         {
-            TelemetryStatusLabel.Text = $"{profile.Name}: telemetry disabled in this profile (enable it in the Profiles tab).";
+            TelemetryStatusLabel.Text = $"{profile.Name}: no telemetry for this profile (generic game — set a telemetry format in the Profiles tab if supported).";
             return;
         }
 
+        int port = TelemetryFormats.PortFor(profile.TelemetryFormat);
+
         if (!_telemetryRunning)
         {
-            TelemetryStatusLabel.Text = $"{profile.Name}: telemetry NOT listening (port {profile.TelemetryPort} — bind failed?).";
+            TelemetryStatusLabel.Text = $"{profile.Name}: telemetry NOT listening (UDP {port} — bind failed?).";
             return;
         }
 
@@ -1327,7 +1330,7 @@ public partial class MainWindow : Window
             : "no data yet";
 
         TelemetryStatusLabel.Text =
-            $"{profile.Name} — port {profile.TelemetryPort} — {signal}  |  packets {packetCount} (main {mainCount})  |  {live}";
+            $"{profile.Name} — {TelemetryFormats.DisplayName(profile.TelemetryFormat)} UDP {port} — {signal}  |  packets {packetCount} (main {mainCount})  |  {live}";
     }
 
     /// <summary>
@@ -1625,10 +1628,11 @@ public partial class MainWindow : Window
         RefreshGameProfilesUi();
 
         // Telemetry lifecycle is tied to the active profile: start the listener
-        // (on the profile's port) only if this profile opts into telemetry;
-        // otherwise make sure nothing is left listening from before.
-        if (profile.TelemetryEnabled)
-            StartTelemetry(profile.TelemetryPort);
+        // (on the port derived statically from the profile's telemetry format)
+        // only if this profile is telemetry-capable; otherwise make sure nothing
+        // is left listening from before.
+        if (profile.TelemetryFormat != TelemetryFormat.None)
+            StartTelemetry(TelemetryFormats.PortFor(profile.TelemetryFormat));
         else
             StopTelemetry();
 
@@ -1650,7 +1654,9 @@ public partial class MainWindow : Window
         RefreshAppliedSettingsReadout();
 
         StatusText.Text = $"{profile.Name} detected — applied {profile.RotationDeg}°, autocenter {profile.AutocenterStrength}%, damper {profile.DamperStrength}%"
-            + (profile.TelemetryEnabled ? $" | telemetry on (port {profile.TelemetryPort})" : string.Empty);
+            + (profile.TelemetryFormat != TelemetryFormat.None
+                ? $" | telemetry on ({TelemetryFormats.DisplayName(profile.TelemetryFormat)}, UDP {TelemetryFormats.PortFor(profile.TelemetryFormat)})"
+                : string.Empty);
     }
 
     /// <summary>
@@ -1842,6 +1848,44 @@ public partial class MainWindow : Window
 
         _gameProfiles.Add(edited);
         SaveGameProfiles();
+    }
+
+    /// <summary>
+    /// "Add preset ▾" — opens a menu of the built-in <see cref="GameProfilePresets"/>.
+    /// Picking one adds that ready-to-use profile and saves immediately, so a game
+    /// like Wreckfest 2 works out-of-the-box (Profiles → Add preset → Wreckfest 2 → done).
+    /// </summary>
+    private void AddPresetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor)
+            return;
+
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = anchor };
+        foreach (GameProfile preset in GameProfilePresets.All)
+        {
+            GameProfile captured = preset;
+            var item = new System.Windows.Controls.MenuItem { Header = preset.Name };
+            item.Click += (_, _) => AddPreset(captured);
+            menu.Items.Add(item);
+        }
+
+        menu.IsOpen = menu.Items.Count > 0;
+    }
+
+    /// <summary>Adds a preset profile (or a fresh copy if one with the same name already exists), saves, and selects it.</summary>
+    private void AddPreset(GameProfile preset)
+    {
+        // Avoid piling up duplicates: if a same-named profile already exists,
+        // replace it with the fresh preset so "Add preset" stays idempotent.
+        int existing = _gameProfiles.FindIndex(p => string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
+        if (existing >= 0)
+            _gameProfiles[existing] = preset;
+        else
+            _gameProfiles.Add(preset);
+
+        SaveGameProfiles();
+        ProfilesList.SelectedItem = preset;
+        StatusText.Text = $"Added preset '{preset.Name}' — ready to use.";
     }
 
     private void EditProfileButton_Click(object sender, RoutedEventArgs e)
