@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Abstraction over the raw HID output channel to the wheel. Implementations

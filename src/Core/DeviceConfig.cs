@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// The full set of user-tunable settings for a G27: axis calibration plus

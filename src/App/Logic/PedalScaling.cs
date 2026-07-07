@@ -1,4 +1,4 @@
-namespace OpenG27FFB.App.Logic;
+namespace OpenG27.App.Logic;
 
 /// <summary>
 /// Tentative decode of a G27 pedal axis byte: rest position is 0xFF, fully

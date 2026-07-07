@@ -1,9 +1,9 @@
 using System;
 using System.Globalization;
 using System.Windows.Data;
-using OpenG27FFB.Core;
+using OpenG27.Core;
 
-namespace OpenG27FFB.App.Logic;
+namespace OpenG27.App.Logic;
 
 /// <summary>
 /// Display-only converter that turns a <see cref="RpmLedSource"/> enum value

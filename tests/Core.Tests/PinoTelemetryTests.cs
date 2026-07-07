@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using OpenG27FFB.Core;
+using OpenG27.Core;
 using Xunit;
 
 namespace Core.Tests;

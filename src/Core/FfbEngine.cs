@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Drives the force-feedback run loop: each tick, pulls a <see cref="ForceFrame"/>

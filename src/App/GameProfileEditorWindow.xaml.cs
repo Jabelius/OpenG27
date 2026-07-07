@@ -4,9 +4,9 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using OpenG27FFB.Core;
+using OpenG27.Core;
 
-namespace OpenG27FFB.App;
+namespace OpenG27.App;
 
 /// <summary>
 /// Modal editor for a single <see cref="GameProfile"/>'s fields: Name, process

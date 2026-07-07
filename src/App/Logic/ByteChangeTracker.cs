@@ -1,4 +1,4 @@
-namespace OpenG27FFB.App.Logic;
+namespace OpenG27.App.Logic;
 
 /// <summary>
 /// Pure helper that compares two consecutive raw HID reports and returns the

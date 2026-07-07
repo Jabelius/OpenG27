@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Accumulates a mean of integer samples. Used by the self-paced calibration

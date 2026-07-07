@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// The telemetry wire format a game emits. Telemetry-capability of a

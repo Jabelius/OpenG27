@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Pure decoder for Wreckfest 2's official "Pino" UDP telemetry (namespace

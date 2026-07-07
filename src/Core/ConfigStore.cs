@@ -1,10 +1,10 @@
 using System.Text.Json;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Loads/saves <see cref="DeviceConfig"/> as JSON. Defaults to
-/// <c>%APPDATA%\OpenG27FFB\config.json</c>, but the path is an optional
+/// <c>%APPDATA%\OpenG27\config.json</c>, but the path is an optional
 /// parameter on both methods so tests can point at a temp file instead of
 /// touching the real user profile.
 /// </summary>
@@ -12,11 +12,46 @@ public static class ConfigStore
 {
     private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
 
-    /// <summary>Default config file location: %APPDATA%\OpenG27FFB\config.json.</summary>
+    /// <summary>Default config file location: %APPDATA%\OpenG27\config.json.</summary>
     public static string DefaultPath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "OpenG27",
+        "config.json");
+
+    /// <summary>
+    /// Legacy (pre-rename) config location: %APPDATA%\OpenG27FFB\config.json.
+    /// Used only for the one-time migration in <see cref="MigrateFromLegacy"/>.
+    /// </summary>
+    public static string LegacyDefaultPath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "OpenG27FFB",
         "config.json");
+
+    /// <summary>
+    /// One-time, best-effort migration of settings from the old
+    /// %APPDATA%\OpenG27FFB location to the new %APPDATA%\OpenG27 location.
+    /// Copies <paramref name="legacyPath"/> to <paramref name="newPath"/> only
+    /// when the new file does not yet exist and the legacy file does. The old
+    /// file is left in place. Any failure is swallowed so a load never breaks.
+    /// </summary>
+    public static void MigrateFromLegacy(string newPath, string legacyPath)
+    {
+        try
+        {
+            if (File.Exists(newPath) || !File.Exists(legacyPath))
+                return;
+
+            string? dir = Path.GetDirectoryName(newPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            File.Copy(legacyPath, newPath);
+        }
+        catch
+        {
+            // Best-effort: migration must never prevent loading.
+        }
+    }
 
     /// <summary>
     /// Loads config from <paramref name="path"/> (or <see cref="DefaultPath"/>).
@@ -27,6 +62,11 @@ public static class ConfigStore
     public static DeviceConfig Load(string? path = null)
     {
         path ??= DefaultPath;
+
+        // On the default path, migrate settings from the old OpenG27FFB folder.
+        if (string.Equals(path, DefaultPath, StringComparison.OrdinalIgnoreCase))
+            MigrateFromLegacy(DefaultPath, LegacyDefaultPath);
+
         try
         {
             if (!File.Exists(path))

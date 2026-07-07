@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Built-in, ready-to-use <see cref="GameProfile"/> presets the user can add

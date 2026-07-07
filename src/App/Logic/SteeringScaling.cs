@@ -1,4 +1,4 @@
-namespace OpenG27FFB.App.Logic;
+namespace OpenG27.App.Logic;
 
 /// <summary>
 /// Tentative decode of the G27 steering axis: a 16-bit little-endian value

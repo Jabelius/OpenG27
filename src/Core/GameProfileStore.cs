@@ -1,11 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Loads/saves the list of <see cref="GameProfile"/>s as JSON. Defaults to
-/// <c>%APPDATA%\OpenG27FFB\game-profiles.json</c>, but the path is an
+/// <c>%APPDATA%\OpenG27\game-profiles.json</c>, but the path is an
 /// optional parameter on both methods so tests can point at a temp file
 /// instead of touching the real user profile.
 /// </summary>
@@ -19,11 +19,46 @@ public static class GameProfileStore
         Converters = { new JsonStringEnumConverter() },
     };
 
-    /// <summary>Default game-profiles file location: %APPDATA%\OpenG27FFB\game-profiles.json.</summary>
+    /// <summary>Default game-profiles file location: %APPDATA%\OpenG27\game-profiles.json.</summary>
     public static string DefaultPath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "OpenG27",
+        "game-profiles.json");
+
+    /// <summary>
+    /// Legacy (pre-rename) game-profiles location: %APPDATA%\OpenG27FFB\game-profiles.json.
+    /// Used only for the one-time migration in <see cref="MigrateFromLegacy"/>.
+    /// </summary>
+    public static string LegacyDefaultPath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "OpenG27FFB",
         "game-profiles.json");
+
+    /// <summary>
+    /// One-time, best-effort migration of profiles from the old
+    /// %APPDATA%\OpenG27FFB location to the new %APPDATA%\OpenG27 location.
+    /// Copies <paramref name="legacyPath"/> to <paramref name="newPath"/> only
+    /// when the new file does not yet exist and the legacy file does. The old
+    /// file is left in place. Any failure is swallowed so a load never breaks.
+    /// </summary>
+    public static void MigrateFromLegacy(string newPath, string legacyPath)
+    {
+        try
+        {
+            if (File.Exists(newPath) || !File.Exists(legacyPath))
+                return;
+
+            string? dir = Path.GetDirectoryName(newPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            File.Copy(legacyPath, newPath);
+        }
+        catch
+        {
+            // Best-effort: migration must never prevent loading.
+        }
+    }
 
     /// <summary>
     /// Loads profiles from <paramref name="path"/> (or <see cref="DefaultPath"/>).
@@ -34,6 +69,11 @@ public static class GameProfileStore
     public static List<GameProfile> Load(string? path = null)
     {
         path ??= DefaultPath;
+
+        // On the default path, migrate profiles from the old OpenG27FFB folder.
+        if (string.Equals(path, DefaultPath, StringComparison.OrdinalIgnoreCase))
+            MigrateFromLegacy(DefaultPath, LegacyDefaultPath);
+
         try
         {
             if (!File.Exists(path))

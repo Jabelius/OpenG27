@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// The subset of Wreckfest 2 "Pino" UDP telemetry this app consumes, decoded

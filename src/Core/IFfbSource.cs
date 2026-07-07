@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// A pluggable producer of force frames for <see cref="FfbEngine"/> to consume

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Physical pedal report byte a game-role pedal can be wired to, named after

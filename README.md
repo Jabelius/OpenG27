@@ -1,4 +1,4 @@
-# OpenG27FFB
+# OpenG27
 
 User-mode control panel and force-feedback driver for the **Logitech G27** on
 Windows 11 — with **Memory Integrity / Core Isolation left ON** and **no
@@ -6,7 +6,7 @@ Logitech driver installed**.
 
 The old G27's force feedback normally comes from the 2010 WingMan kernel
 drivers, which are HVCI-incompatible and block Windows Memory Integrity.
-OpenG27FFB replaces them with a fully user-mode implementation (HidSharp +
+OpenG27 replaces them with a fully user-mode implementation (HidSharp +
 the reverse-engineered lg4ff HID protocol), so you can keep Memory Integrity
 on and still get calibration, force feedback, rev LEDs and per-game profiles.
 
@@ -31,7 +31,7 @@ car — none of which the driverless wheel can receive through DirectInput.
 
 1. **Remove the WingMan kernel drivers and enable Memory Integrity** — follow
    [`docs/ENV_SETUP.md`](docs/ENV_SETUP.md). All steps are reversible.
-2. Launch **OpenG27FFB**, click **Connect**. The wheel is opened directly in
+2. Launch **OpenG27**, click **Connect**. The wheel is opened directly in
    its native mode — no re-enumeration, so games keep their bindings.
 3. **Calibrate** steering and pedals once on the Calibration tab.
 4. (Wreckfest 2) enable telemetry: in
@@ -58,8 +58,8 @@ car — none of which the driverless wheel can receive through DirectInput.
 ## Building from source
 
 ```
-dotnet build OpenG27FFB.sln -c Release
-dotnet test  OpenG27FFB.sln -c Release
+dotnet build OpenG27.sln -c Release
+dotnet test  OpenG27.sln -c Release
 ```
 
 Self-contained single-file release build:

@@ -1,4 +1,4 @@
-using OpenG27FFB.Core;
+using OpenG27.Core;
 using Xunit;
 
 namespace Core.Tests;
@@ -9,7 +9,7 @@ public class ConfigStoreTests : IDisposable
 
     public ConfigStoreTests()
     {
-        _tempPath = Path.Combine(Path.GetTempPath(), $"OpenG27FFB.Tests.{Guid.NewGuid():N}", "config.json");
+        _tempPath = Path.Combine(Path.GetTempPath(), $"OpenG27.Tests.{Guid.NewGuid():N}", "config.json");
     }
 
     public void Dispose()
@@ -235,5 +235,46 @@ public class ConfigStoreTests : IDisposable
         Assert.Equal(0.05, loaded.Throttle.Deadzone, 3);
         Assert.Equal(0.10, loaded.Brake.Deadzone, 3);
         Assert.Equal(0.15, loaded.Clutch.Deadzone, 3);
+    }
+
+    [Fact]
+    public void MigrateFromLegacy_copies_old_file_when_new_missing_and_keeps_old()
+    {
+        string legacyPath = Path.Combine(Path.GetDirectoryName(_tempPath)!, "legacy", "config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacyPath)!);
+        File.WriteAllText(legacyPath, "{\"RotationDeg\":540}");
+
+        ConfigStore.MigrateFromLegacy(_tempPath, legacyPath);
+
+        // New file now exists with the legacy content, and the old file survives.
+        Assert.True(File.Exists(_tempPath));
+        Assert.True(File.Exists(legacyPath));
+        Assert.Equal(540, ConfigStore.Load(_tempPath).RotationDeg);
+    }
+
+    [Fact]
+    public void MigrateFromLegacy_does_not_overwrite_existing_new_file()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{\"RotationDeg\":900}");
+
+        string legacyPath = Path.Combine(Path.GetDirectoryName(_tempPath)!, "legacy", "config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacyPath)!);
+        File.WriteAllText(legacyPath, "{\"RotationDeg\":540}");
+
+        ConfigStore.MigrateFromLegacy(_tempPath, legacyPath);
+
+        // Existing new file must win; legacy value is ignored.
+        Assert.Equal(900, ConfigStore.Load(_tempPath).RotationDeg);
+    }
+
+    [Fact]
+    public void MigrateFromLegacy_is_noop_when_legacy_missing()
+    {
+        string legacyPath = Path.Combine(Path.GetDirectoryName(_tempPath)!, "legacy", "config.json");
+
+        ConfigStore.MigrateFromLegacy(_tempPath, legacyPath);
+
+        Assert.False(File.Exists(_tempPath));
     }
 }

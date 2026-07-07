@@ -1,6 +1,6 @@
 using HidSharp;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// <see cref="IWheelTransport"/> implementation backed by a live HidSharp

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// What drives the G27's rev/shift-LED bar as the GLOBAL (non-telemetry)

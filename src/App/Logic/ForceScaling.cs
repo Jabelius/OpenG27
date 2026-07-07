@@ -1,4 +1,4 @@
-namespace OpenG27FFB.App.Logic;
+namespace OpenG27.App.Logic;
 
 /// <summary>
 /// Maps the FFB test panel's -100..+100 constant-force slider to the lg4ff

@@ -114,7 +114,7 @@ bool Connect()
 
     // The device performs a USB reset after the native switch; give Windows
     // time to re-enumerate it before we look for the native PID (mirrors
-    // OpenG27FFB.Core.G27Device.Connect()'s 3s wait).
+    // OpenG27.Core.G27Device.Connect()'s 3s wait).
     Logging::Log("HidG27: native-mode switch sent, waiting for USB re-enumeration...");
     Sleep(3000);
 

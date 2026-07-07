@@ -5,10 +5,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using OpenG27FFB.App.Logic;
-using OpenG27FFB.Core;
+using OpenG27.App.Logic;
+using OpenG27.Core;
 
-namespace OpenG27FFB.App;
+namespace OpenG27.App;
 
 public partial class MainWindow : Window
 {

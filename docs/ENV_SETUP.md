@@ -3,7 +3,7 @@
 The G27's stock force feedback comes from the 2010 WingMan kernel drivers
 (`WmBEnum.sys`, `WmXlCore.sys`, `WmFilter.sys`, `WmHidLo.sys`, `WmVirHid.sys`;
 packages `oem64`/`oem65`/`oem66`), which are **HVCI-incompatible** and block
-Windows Memory Integrity. OpenG27FFB replaces them with user-mode HID FFB, so
+Windows Memory Integrity. OpenG27 replaces them with user-mode HID FFB, so
 these drivers can be removed and Memory Integrity turned on.
 
 **Validated:** user-mode FFB works on this G27 (Phase 0 gate passed) — even with

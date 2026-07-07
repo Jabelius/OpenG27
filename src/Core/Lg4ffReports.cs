@@ -1,4 +1,4 @@
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Pure builders for lg4ff (Logitech G27) HID output-report command bytes,

@@ -1,6 +1,6 @@
-using OpenG27FFB.Core;
+using OpenG27.Core;
 
-namespace OpenG27FFB.App.Logic;
+namespace OpenG27.App.Logic;
 
 /// <summary>
 /// Pure helpers turning the pedal calibration wizard's captured trackers

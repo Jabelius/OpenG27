@@ -1,4 +1,4 @@
-using OpenG27FFB.Core;
+using OpenG27.Core;
 using Xunit;
 
 namespace Core.Tests;
@@ -9,7 +9,7 @@ public class GameProfileStoreTests : IDisposable
 
     public GameProfileStoreTests()
     {
-        _tempPath = Path.Combine(Path.GetTempPath(), $"OpenG27FFB.Tests.{Guid.NewGuid():N}", "game-profiles.json");
+        _tempPath = Path.Combine(Path.GetTempPath(), $"OpenG27.Tests.{Guid.NewGuid():N}", "game-profiles.json");
     }
 
     public void Dispose()

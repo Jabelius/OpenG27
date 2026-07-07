@@ -382,11 +382,11 @@ BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH)
     {
-        Logging::Log("---- LogitechSteeringWheel.dll (OpenG27FFB shim) loaded ----");
+        Logging::Log("---- LogitechSteeringWheel.dll (OpenG27 shim) loaded ----");
     }
     else if (reason == DLL_PROCESS_DETACH)
     {
-        Logging::Log("---- LogitechSteeringWheel.dll (OpenG27FFB shim) unloading ----");
+        Logging::Log("---- LogitechSteeringWheel.dll (OpenG27 shim) unloading ----");
         HidG27::Disconnect();
     }
     return TRUE;

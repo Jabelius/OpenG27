@@ -1,5 +1,5 @@
-using OpenG27FFB.App.Logic;
-using OpenG27FFB.Core;
+using OpenG27.App.Logic;
+using OpenG27.Core;
 using Xunit;
 
 namespace App.Tests;

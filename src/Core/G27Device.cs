@@ -1,6 +1,6 @@
 using HidSharp;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Owns the lifecycle of a G27 HID connection: enumerate, switch to native

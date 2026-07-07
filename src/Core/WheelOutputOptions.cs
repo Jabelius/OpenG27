@@ -1,6 +1,6 @@
 using System;
 
-namespace OpenG27FFB.Core;
+namespace OpenG27.Core;
 
 /// <summary>
 /// Safety and behavior tuning for <see cref="WheelOutput"/>.
