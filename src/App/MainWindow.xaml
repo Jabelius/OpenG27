@@ -87,7 +87,7 @@
                                     </Border>
                                     <TextBlock x:Name="ClutchBarValueLabel" Text="0.00" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
-                                <TextBlock Text="Wrong pedal reading the wrong role? Fix it in Settings -> Pedal Assignment — no code change needed." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,4"/>
+                                <TextBlock Text="Wrong pedal reading the wrong role? Fix it in Settings → Pedal Assignment." FontStyle="Italic" Foreground="Gray" Margin="0,0,0,4"/>
                                 <TextBlock Text="Bit grid — all 12 bytes, bit7 (MSB, left) .. bit0 (LSB, right) per row. Any button/hat bit lights up green:" Margin="0,0,0,4"/>
                                 <StackPanel x:Name="BitGridHost" Orientation="Vertical"/>
                             </StackPanel>
@@ -258,7 +258,7 @@
                     <GroupBox Header="PEDAL ASSIGNMENT" Margin="0,0,0,8">
                         <StackPanel Margin="6">
                             <TextBlock TextWrapping="Wrap" FontStyle="Italic" Foreground="Gray" Margin="0,0,0,8"
-                                       Text="Maps each game-role pedal to the physical report byte it reads from (idx6/idx7/idx8). Hardware-confirmed default: Throttle=idx8, Brake=idx7, Clutch=idx6. If your wheel's pedals come out swapped, fix it here instead of in every game."/>
+                                       Text="Maps each game-role pedal to the physical report byte it reads from (idx6/idx7/idx8). Hardware-confirmed default: Throttle=idx8, Brake=idx7, Clutch=idx6. If your wheel's pedals come out swapped, fix it here."/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Throttle reads from:" Width="200" VerticalAlignment="Center"
                                            ToolTip="Which physical pedal the game's throttle uses. If your gas pedal acts as something else, point it at the right idx here (watch the Monitor tab to see which pedal is which)."/>
