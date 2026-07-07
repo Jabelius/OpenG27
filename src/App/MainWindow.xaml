@@ -206,6 +206,9 @@
                                 <TextBox x:Name="RotationValueLabel" Text="900" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=RotationSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                                 <Button x:Name="ApplyRotationButton" Content="Apply" Width="90" Margin="12,0,0,0" Click="ApplyRotationButton_Click"/>
                             </StackPanel>
+                            <CheckBox x:Name="AutoRangeCheckBox" Content="Auto-match rotation to car (game telemetry)" Margin="200,0,0,10"
+                                      ToolTip="When on, the wheel's lock-to-lock rotation automatically matches whatever car you're driving in Wreckfest 2 (from the game's steeringWheelLockToLock telemetry), overriding the manual Rotation above while it's active. Requires WF2 telemetry enabled and the wheel connected; turning it off restores your manual Rotation setting."
+                                      Checked="AutoRangeCheckBox_Changed" Unchecked="AutoRangeCheckBox_Changed"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Master Gain (0..150%):" Width="200" VerticalAlignment="Center"
                                            ToolTip="Overall strength of all force feedback. 100% = normal. Turn it down if the wheel feels too heavy or fights you; up for stronger forces."/>

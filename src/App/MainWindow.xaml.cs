@@ -66,6 +66,21 @@ public partial class MainWindow : Window
     // force, routed through Core's WheelOutput for clamp/slew/watchdog safety.
     private WheelOutput? _gameFfbOutput;
 
+    // ---- Telemetry-driven auto-range ------------------------------------
+    //
+    // When DeviceConfig.AutoRangeFromGame is on, the wheel's rotation range
+    // follows the current car's steeringWheelLockToLock from telemetry (a live
+    // override; the manual _config.RotationDeg is never overwritten). We only
+    // write SetRange on a *change* in the game value (tracked by
+    // _lastAutoRangeDeg) so we don't spam the wheel every ~30 Hz tick, and we
+    // track whether auto-range was active last tick (_autoRangeWasActive) so
+    // the manual range is re-applied exactly once when the feature turns
+    // off / telemetry goes stale / the wheel disconnects — not every tick.
+    private const int WheelMinRangeDeg = 40;
+    private const int WheelMaxRangeDeg = 900;
+    private int _lastAutoRangeDeg = -1;
+    private bool _autoRangeWasActive;
+
     // Game-FFB safety tuning. A moderate slew still lets collision jolts come
     // through quickly (full deflection in ~3 ticks at 30 Hz) but can never snap
     // instantly to full reverse; the watchdog centers the wheel if updates stop.
@@ -821,6 +836,24 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Opt-in "auto-match rotation to car" toggle. When turned on, the wheel's
+    /// rotation range starts following WF2's per-car steeringWheelLockToLock on
+    /// the next fresh telemetry tick (see <see cref="ApplyAutoRangeTick"/>);
+    /// when turned off, that method restores the manual <see cref="_config"/>.RotationDeg
+    /// to the wheel on the next tick. The manual Rotation setting is never
+    /// overwritten by auto-range.
+    /// </summary>
+    private void AutoRangeCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        _config.AutoRangeFromGame = AutoRangeCheckBox.IsChecked == true;
+        ShowLiveApplied(_config.AutoRangeFromGame
+            ? "Auto-range ON — rotation follows the car"
+            : "Auto-range off — manual rotation restored");
+        SchedulePersist();
+    }
+
     private void MasterGainSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!IsInitialized) return; // fires during XAML load before named elements exist
@@ -1130,6 +1163,9 @@ public partial class MainWindow : Window
 
         UpdateTelemetryStatusReadout(data, have, fresh, packetCount, mainCount);
 
+        // Auto-range: match the wheel's rotation range to the current car.
+        ApplyAutoRangeTick(data, fresh);
+
         // Rev-LEDs from real engine RPM (shift indicator).
         if (_config.RpmLedSource == RpmLedSource.GameTelemetry)
         {
@@ -1154,6 +1190,65 @@ public partial class MainWindow : Window
             double target = (fresh && _config.GameFfbEnabled) ? MapGameFfbForce(data) : 0.0;
             try { ffb.SetForce(target); }
             catch (Exception ex) { StatusText.Text = $"Game FFB write failed: {ex.Message}"; }
+        }
+    }
+
+    /// <summary>
+    /// Telemetry-driven auto-range: when <see cref="DeviceConfig.AutoRangeFromGame"/>
+    /// is on, telemetry is fresh and the wheel is connected, sets the wheel's
+    /// rotation range to the current car's <c>steeringWheelLockToLock</c>
+    /// (clamped to the wheel's 40..900 range) via the SAME path the manual
+    /// Rotation slider uses. This is a live override only — it never overwrites
+    /// <see cref="_config"/>.RotationDeg. We write only when the game value
+    /// changes (guarded by <see cref="_lastAutoRangeDeg"/>) so we don't spam
+    /// SetRange every tick. When the feature turns off, telemetry goes stale,
+    /// or the wheel disconnects, the manual <see cref="_config"/>.RotationDeg is
+    /// re-applied exactly once (guarded by <see cref="_autoRangeWasActive"/>).
+    ///
+    /// Manual-vs-auto interaction: the Rotation slider stays enabled while
+    /// auto-range is on and its value is informational; if the user drags it,
+    /// their write takes effect immediately but auto-range simply re-asserts
+    /// the car's value on the next *new* telemetry lock-to-lock (the simplest
+    /// contract — we don't fight the slider mid-value).
+    /// </summary>
+    private void ApplyAutoRangeTick(Wf2Telemetry data, bool fresh)
+    {
+        bool active = _config.AutoRangeFromGame && fresh && _device.Transport is not null;
+
+        if (active && _device.Transport is { } t)
+        {
+            // Only act on a valid, changed game value. 0 (or negative) means no
+            // car loaded yet — leave the wheel on whatever range is applied.
+            if (data.SteeringLockToLock > 0)
+            {
+                int deg = Math.Clamp(data.SteeringLockToLock, WheelMinRangeDeg, WheelMaxRangeDeg);
+                if (deg != _lastAutoRangeDeg)
+                {
+                    SafeWrite(t, Lg4ffReports.SetRange(deg));
+                    _appliedRotationDeg = deg;
+                    _lastAutoRangeDeg = deg;
+                    RefreshAppliedSettingsReadout();
+                    ShowLiveApplied($"Rotation {deg}° (from game)");
+                }
+            }
+            _autoRangeWasActive = true;
+            return;
+        }
+
+        // Not active this tick. If we WERE active, restore the user's manual
+        // rotation to the wheel exactly once (so turning auto-range off — or
+        // the game closing — returns to the manual setting), then reset state.
+        if (_autoRangeWasActive)
+        {
+            if (_device.Transport is { } t2)
+            {
+                SafeWrite(t2, Lg4ffReports.SetRange(_config.RotationDeg));
+                _appliedRotationDeg = _config.RotationDeg;
+                RefreshAppliedSettingsReadout();
+                ShowLiveApplied($"Rotation {_config.RotationDeg}° (manual restored)");
+            }
+            _autoRangeWasActive = false;
+            _lastAutoRangeDeg = -1;
         }
     }
 
@@ -1223,7 +1318,7 @@ public partial class MainWindow : Window
 
         string signal = fresh ? "receiving" : (have ? "stale (game paused/closed?)" : "waiting for game...");
         string live = have
-            ? $"rpm {data.Rpm} / max {data.RpmMax} / redline {data.RpmRedline} | ffbForce {data.FfbForce:F3} | game FFB {(data.FfbEnabled ? "on" : "off")}"
+            ? $"rpm {data.Rpm} / max {data.RpmMax} / redline {data.RpmRedline} | ffbForce {data.FfbForce:F3} | game FFB {(data.FfbEnabled ? "on" : "off")} | car lock-to-lock: {data.SteeringLockToLock}°"
             : "no data yet";
 
         TelemetryStatusLabel.Text =
@@ -1685,6 +1780,7 @@ public partial class MainWindow : Window
     private void ApplyConfigToUi()
     {
         RotationSlider.Value = _config.RotationDeg;
+        AutoRangeCheckBox.IsChecked = _config.AutoRangeFromGame;
         MasterGainSlider.Value = _config.MasterGain * 100.0;
         DeadzoneSlider.Value = _config.Deadzone * 100.0;
         AutocenterStrengthSlider.Value = _config.AutocenterStrength;

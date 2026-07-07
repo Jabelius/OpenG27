@@ -9,7 +9,7 @@ namespace OpenG27FFB.Core;
 /// </summary>
 public readonly struct Wf2Telemetry
 {
-    public Wf2Telemetry(int rpm, int rpmMax, int rpmRedline, int rpmIdle, float ffbForce, bool ffbEnabled)
+    public Wf2Telemetry(int rpm, int rpmMax, int rpmRedline, int rpmIdle, float ffbForce, bool ffbEnabled, int steeringLockToLock)
     {
         Rpm = rpm;
         RpmMax = rpmMax;
@@ -17,6 +17,7 @@ public readonly struct Wf2Telemetry
         RpmIdle = rpmIdle;
         FfbForce = ffbForce;
         FfbEnabled = ffbEnabled;
+        SteeringLockToLock = steeringLockToLock;
     }
 
     /// <summary>Current engine RPM.</summary>
@@ -45,4 +46,12 @@ public readonly struct Wf2Telemetry
     /// the status readout only, not used to gate output.
     /// </summary>
     public bool FfbEnabled { get; }
+
+    /// <summary>
+    /// The current car's steering wheel lock-to-lock rotation in degrees
+    /// (Car::Chassis.steeringWheelLockToLock). Used by the App's opt-in
+    /// auto-range feature to match the wheel's physical rotation range to
+    /// whatever car the player is driving. 0 when no car is loaded.
+    /// </summary>
+    public int SteeringLockToLock { get; }
 }

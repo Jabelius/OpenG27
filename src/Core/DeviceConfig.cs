@@ -28,6 +28,17 @@ public sealed class DeviceConfig
     /// <summary>Wheel rotation range in degrees, applied via <see cref="Lg4ffReports.SetRange"/>.</summary>
     public int RotationDeg { get; set; } = 900;
 
+    /// <summary>
+    /// OPT-IN: when true (and telemetry is fresh and the wheel is connected),
+    /// the wheel's rotation range auto-matches the current car via WF2's
+    /// <c>steeringWheelLockToLock</c> telemetry, overriding the manual
+    /// <see cref="RotationDeg"/> while active (the manual value is preserved
+    /// and restored when the feature is off or telemetry goes stale). DEFAULT
+    /// false for back-compat: missing from older config JSON deserializes to
+    /// <c>false</c>.
+    /// </summary>
+    public bool AutoRangeFromGame { get; set; } = false;
+
     /// <summary>Overall force-feedback output multiplier, 1.0 = 100%.</summary>
     public double MasterGain { get; set; } = 1.0;
 
