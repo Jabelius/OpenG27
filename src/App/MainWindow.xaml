@@ -17,19 +17,25 @@
 
         <!-- Connection bar (always visible, outside tabs) -->
         <Border Grid.Row="0" BorderBrush="Gray" BorderThickness="1" Padding="8" Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Status:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBlock x:Name="StatusText" Text="Disconnected" VerticalAlignment="Center" Margin="0,0,20,0"/>
-                <TextBlock Text="Device:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <ComboBox x:Name="DeviceCombo" Width="360" IsEditable="False" VerticalAlignment="Center" Margin="0,0,6,0"
-                          ToolTip="If auto-detect can't find the wheel, pick it here. A G27 shows as VID_046D, PID_C294 (compat) or C29B (native). Use Refresh after plugging in."/>
-                <Button x:Name="RefreshDevicesButton" Content="Refresh" Width="70" Click="RefreshDevicesButton_Click" Margin="0,0,20,0"/>
-                <Button x:Name="ConnectButton" Content="Connect" Width="90" Click="ConnectButton_Click" Margin="0,0,6,0"/>
-                <Button x:Name="DisconnectButton" Content="Disconnect" Width="90" Click="DisconnectButton_Click" IsEnabled="False" Margin="0,0,20,0"/>
-                <TextBlock x:Name="ReadsLabel" Text="reads: 0" VerticalAlignment="Center" Margin="0,0,20,0"/>
-                <TextBlock x:Name="LastReadAgoLabel" Text="" VerticalAlignment="Center" Margin="0,0,20,0"/>
-                <TextBlock Text="Live:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBlock x:Name="LiveApplyStatusLabel" Text="-" VerticalAlignment="Center" Foreground="SeaGreen" FontWeight="Bold"/>
+            <StackPanel>
+                <!-- Line 1: device selection + connect -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="Device:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="DeviceCombo" Width="420" IsEditable="False" VerticalAlignment="Center" Margin="0,0,8,0"
+                              ToolTip="If auto-detect can't find the wheel, pick it here. A G27 shows as VID_046D, PID_C294 (compat) or C29B (native). Use Refresh after plugging in."/>
+                    <Button x:Name="RefreshDevicesButton" Content="Refresh" Width="70" Click="RefreshDevicesButton_Click" Margin="0,0,16,0"/>
+                    <Button x:Name="ConnectButton" Content="Connect" Width="90" Click="ConnectButton_Click" Margin="0,0,6,0"/>
+                    <Button x:Name="DisconnectButton" Content="Disconnect" Width="90" Click="DisconnectButton_Click" IsEnabled="False"/>
+                </StackPanel>
+                <!-- Line 2: live connection status -->
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Status:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="StatusText" Text="Disconnected" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                    <TextBlock x:Name="ReadsLabel" Text="reads: 0" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                    <TextBlock x:Name="LastReadAgoLabel" Text="" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                    <TextBlock Text="Live:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="LiveApplyStatusLabel" Text="-" VerticalAlignment="Center" Foreground="SeaGreen" FontWeight="Bold"/>
+                </StackPanel>
             </StackPanel>
         </Border>
 
