@@ -326,6 +326,12 @@
                                 <TextBox x:Name="RpmLedValueLabel" Text="0%" Width="60" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=RpmLedSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
                                 <Button x:Name="RpmLedAllOffButton" Content="All Off" Width="90" Margin="12,0,0,0" Click="RpmLedAllOffButton_Click"/>
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <TextBlock Text="Blink interval (ms):" Width="200" VerticalAlignment="Center"
+                                           ToolTip="How fast the rev/shift LEDs blink when a source hits 100% (per on/off phase; lower = faster). ~100 ms ≈ 5 blinks/sec."/>
+                                <Slider x:Name="LedBlinkIntervalSlider" Minimum="30" Maximum="1000" Value="100" Width="300" SmallChange="1" TickFrequency="10" ValueChanged="LedBlinkIntervalSlider_ValueChanged"/>
+                                <TextBox x:Name="LedBlinkIntervalValueLabel" Text="100 ms" Width="70" VerticalContentAlignment="Center" TextAlignment="Right" Margin="8,0,0,0" ToolTip="Type an exact value and press Enter" Tag="{Binding ElementName=LedBlinkIntervalSlider}" GotKeyboardFocus="ValueBox_GotFocus" LostFocus="ValueBox_LostFocus" KeyDown="ValueBox_KeyDown"/>
+                            </StackPanel>
                         </StackPanel>
                     </GroupBox>
 

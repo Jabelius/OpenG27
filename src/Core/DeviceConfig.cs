@@ -87,6 +87,17 @@ public sealed class DeviceConfig
     /// </summary>
     public RpmLedSource RpmLedSource { get; set; } = RpmLedSource.Manual;
 
+    /// <summary>
+    /// Duration, in milliseconds, that each on/off phase of the rev/shift-LED
+    /// blink is shown when a LED source reaches 100% (full throttle/brake/clutch,
+    /// full steering lock, the manual slider at 100%, or the telemetry RPM
+    /// redline). A full on+off cycle is twice this value, so ~100 ms ≈ 5
+    /// blinks/sec. Sensible range 30..1000. Missing from older config JSON
+    /// deserializes to 100 (the property initializer default), since
+    /// System.Text.Json only overwrites properties actually present in the JSON.
+    /// </summary>
+    public int LedBlinkIntervalMs { get; set; } = 100;
+
     // NOTE: Wreckfest 2 UDP telemetry, Game-FFB and auto-range settings used to
     // live here as global settings. They are now per-game-profile (see
     // GameProfile), because they are game-specific — only games that emit WF2

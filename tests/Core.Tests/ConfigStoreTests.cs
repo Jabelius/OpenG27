@@ -220,6 +220,28 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_defaults_LedBlinkIntervalMs_to_100_when_missing_from_json_back_compat()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_tempPath)!);
+        File.WriteAllText(_tempPath, "{ \"RotationDeg\": 720 }");
+
+        DeviceConfig config = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(100, config.LedBlinkIntervalMs);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_LedBlinkIntervalMs()
+    {
+        var original = new DeviceConfig { LedBlinkIntervalMs = 250 };
+
+        ConfigStore.Save(original, _tempPath);
+        DeviceConfig loaded = ConfigStore.Load(_tempPath);
+
+        Assert.Equal(250, loaded.LedBlinkIntervalMs);
+    }
+
+    [Fact]
     public void Save_then_load_round_trips_per_pedal_deadzone()
     {
         var original = new DeviceConfig

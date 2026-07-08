@@ -49,13 +49,16 @@ public partial class MainWindow : Window
     // changes rather than every ~30 Hz tick. -1 = "unknown", forces the next write.
     private int _lastLedMask = -1;
 
-    // Redline rev-LED blink (Change 3): at/above the car's redline the solid
-    // cumulative bar is replaced by all 5 LEDs blinking as a hard shift cue.
-    // The blink phase advances on the ~30 Hz UI tick — toggling every
-    // LedBlinkTicksPerPhase ticks yields a ~5 Hz blink (within the 4–6 Hz
-    // target). _ledBlinkOn starts true so entering redline flashes on first.
-    private int _ledBlinkTickCount;
+    // Rev-LED "at 100%" blink: whenever the shown level hits 100% — from ANY
+    // source (full throttle/brake/clutch, full steering lock, the manual slider
+    // at 100%, or the telemetry RPM redline) — the solid cumulative bar is
+    // replaced by all 5 LEDs blinking as a hard "maxed / shift now" cue. The
+    // phase flips on a time-based interval (DeviceConfig.LedBlinkIntervalMs per
+    // on/off phase), not a tick count, so the rate honors the configured ms
+    // regardless of the ~30 Hz tick. _ledBlinkOn starts true (and is reset to
+    // true below 100%) so entering 100% always flashes on first.
     private bool _ledBlinkOn = true;
+    private DateTime _ledBlinkPhaseStartUtc = DateTime.UtcNow;
 
     // ---- Wreckfest 2 UDP telemetry ---------------------------------------
     //
@@ -101,9 +104,10 @@ public partial class MainWindow : Window
     // so the LEDs blank and the game force ramps back to center.
     private const double TelemetryStaleMs = 500.0;
 
-    // Rev-LED redline blink: ticks per on/off phase at the ~30 Hz UI tick.
-    // 3 ticks/phase -> ~6-tick full cycle -> ~5 Hz blink (in the 4–6 Hz band).
-    private const int LedBlinkTicksPerPhase = 3;
+    // Bounds for the rev-LED blink interval (per on/off phase), used to clamp
+    // DeviceConfig.LedBlinkIntervalMs at runtime; mirrors the Settings slider.
+    private const int LedBlinkIntervalMinMs = 30;
+    private const int LedBlinkIntervalMaxMs = 1000;
 
     // ---- Per-game profiles / auto-detection ------------------------------
     private List<GameProfile> _gameProfiles = GameProfileStore.Load();
@@ -427,25 +431,26 @@ public partial class MainWindow : Window
             ClutchLiveRawLabel.Text = clutchRaw.ToString("X2");
             ClutchNormalizedLabel.Text = clutch.ToString("F3");
 
-            // Axis-driven rev LEDs: when the LED source is an input (not Manual),
-            // map that input's live value onto the LED bar so the wheel's lights
-            // work as a meter even in games that don't drive the LEDs. Steering
-            // uses its absolute deflection (center = off, full lock = all lit).
-            // Only the input-axis sources map from the wheel report here; Manual
-            // is slider-driven. Skipped when the active profile drives the LEDs
-            // from RPM (handled in ProcessTelemetryTick() from live game RPM),
-            // so the profile's shift indicator wins while its game is running.
-            if (_activeGameProfile?.LedsFromTelemetryRpm != true &&
-                _config.RpmLedSource is RpmLedSource.Throttle or RpmLedSource.Brake
-                or RpmLedSource.Clutch or RpmLedSource.Steering)
-                ApplyAxisLeds(_config.RpmLedSource switch
+            // Global (non-telemetry) rev LEDs, pumped every tick so the shared
+            // renderer can blink at 100% for whichever source is active. An axis
+            // source maps that input's live value onto the bar so the lights work
+            // as a meter even in games that don't drive the LEDs (steering uses
+            // its absolute deflection: center = off, full lock = all lit); Manual
+            // renders the slider's static value without touching its editable box.
+            // Skipped when the active profile drives the LEDs from RPM (handled in
+            // ProcessTelemetryTick() from live game RPM), so the profile's shift
+            // indicator wins while its game is running.
+            if (_activeGameProfile?.LedsFromTelemetryRpm != true)
+            {
+                switch (_config.RpmLedSource)
                 {
-                    RpmLedSource.Throttle => throttle,
-                    RpmLedSource.Brake => brake,
-                    RpmLedSource.Clutch => clutch,
-                    RpmLedSource.Steering => Math.Abs(steer),
-                    _ => 0.0
-                });
+                    case RpmLedSource.Throttle: ApplyAxisLeds(throttle); break;
+                    case RpmLedSource.Brake: ApplyAxisLeds(brake); break;
+                    case RpmLedSource.Clutch: ApplyAxisLeds(clutch); break;
+                    case RpmLedSource.Steering: ApplyAxisLeds(Math.Abs(steer)); break;
+                    case RpmLedSource.Manual: ApplyLedLevel(_config.RpmLedPercent); break;
+                }
+            }
         }
 
         // Drive telemetry-based LEDs, game FFB and the status readout every
@@ -1059,18 +1064,31 @@ public partial class MainWindow : Window
         RpmLedValueLabel.Text = $"{pct}%";
         _config.RpmLedPercent = pct;
 
-        if (_device.Transport is { } t)
-        {
-            SafeWrite(t, Lg4ffReports.SetLeds(Lg4ffReports.LedBarForPercent(pct)));
-            _appliedRpmLedPercent = pct;
-            RefreshAppliedSettingsReadout();
-            ShowLiveApplied($"RPM LEDs {pct}% applied");
-        }
-        else
-        {
-            ShowLiveApplied($"RPM LEDs {pct}% saved (applies on connect)");
-        }
+        // Render immediately through the shared, change-guarded LED path (a no-op
+        // when disconnected); the ~30 Hz UI pump keeps it live afterwards and
+        // blinks it while pct == 100.
+        ApplyLedLevel(pct);
+        ShowLiveApplied(_device.Transport is not null
+            ? $"RPM LEDs {pct}% applied"
+            : $"RPM LEDs {pct}% saved (applies on connect)");
 
+        SchedulePersist();
+    }
+
+    /// <summary>
+    /// Sets how fast the rev/shift LEDs blink once any source hits 100% (the
+    /// duration each on/off phase is shown; a full cycle is twice this). It only
+    /// changes the timing of the shared blink in <see cref="ApplyLedLevel"/>, so
+    /// there is no wheel HID command — it applies live the instant
+    /// <see cref="_config"/> changes; only the debounced disk save is scheduled.
+    /// </summary>
+    private void LedBlinkIntervalSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsInitialized) return; // fires during XAML load before named elements exist
+        int ms = (int)Math.Round(e.NewValue);
+        LedBlinkIntervalValueLabel.Text = $"{ms} ms";
+        _config.LedBlinkIntervalMs = ms;
+        ShowLiveApplied($"LED blink interval {ms} ms applied");
         SchedulePersist();
     }
 
@@ -1146,7 +1164,41 @@ public partial class MainWindow : Window
     {
         int pct = (int)Math.Round(Math.Clamp(value01, 0.0, 1.0) * 100);
         RpmLedValueLabel.Text = $"{pct}%";
-        WriteLedMask(Lg4ffReports.LedBarForPercent(pct), pct);
+        ApplyLedLevel(pct);
+    }
+
+    /// <summary>
+    /// Shared rev-LED renderer for every source (manual slider, the live axis
+    /// meters, and the telemetry RPM shift indicator): below 100% it draws the
+    /// cumulative bar; at 100% it blinks all five LEDs (full bar &lt;-&gt; off) as
+    /// a hard "maxed / shift now" cue. The blink phase flips on a time-based
+    /// interval (<see cref="DeviceConfig.LedBlinkIntervalMs"/> per on/off phase)
+    /// so the rate honors the configured milliseconds regardless of the ~30 Hz
+    /// UI tick. Rides the <see cref="_lastLedMask"/> change-guard, so a HID
+    /// report is only sent when the shown mask actually flips; dropping below
+    /// 100% resets the blink so re-entering flashes on first. Does not touch the
+    /// value box — callers own that (so Manual's editable box isn't clobbered).
+    /// </summary>
+    private void ApplyLedLevel(int pct)
+    {
+        if (pct >= 100)
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            int intervalMs = Math.Clamp(_config.LedBlinkIntervalMs, LedBlinkIntervalMinMs, LedBlinkIntervalMaxMs);
+            if ((nowUtc - _ledBlinkPhaseStartUtc).TotalMilliseconds >= intervalMs)
+            {
+                _ledBlinkOn = !_ledBlinkOn;
+                _ledBlinkPhaseStartUtc = nowUtc;
+            }
+
+            byte mask = _ledBlinkOn ? Lg4ffReports.LedBarForPercent(100) : (byte)0x00;
+            WriteLedMask(mask, 100);
+        }
+        else
+        {
+            ResetLedBlink();
+            WriteLedMask(Lg4ffReports.LedBarForPercent(pct), pct);
+        }
     }
 
     /// <summary>
@@ -1166,31 +1218,11 @@ public partial class MainWindow : Window
         RefreshAppliedSettingsReadout();
     }
 
-    /// <summary>
-    /// Redline shift cue: blinks all 5 rev LEDs (full bar &lt;-&gt; off), phase
-    /// advanced off the ~30 Hz UI tick (see <see cref="LedBlinkTicksPerPhase"/>).
-    /// Only writes when the shown mask flips, so it rides the same
-    /// <see cref="_lastLedMask"/> change-guard as the solid bar.
-    /// </summary>
-    private void ApplyRedlineBlinkLeds()
+    /// <summary>Resets the blink to the "on" phase so re-entering 100% flashes on first.</summary>
+    private void ResetLedBlink()
     {
-        RpmLedValueLabel.Text = "100%";
-
-        if (++_ledBlinkTickCount >= LedBlinkTicksPerPhase)
-        {
-            _ledBlinkTickCount = 0;
-            _ledBlinkOn = !_ledBlinkOn;
-        }
-
-        byte mask = _ledBlinkOn ? Lg4ffReports.LedBarForPercent(100) : (byte)0x00;
-        WriteLedMask(mask, 100);
-    }
-
-    /// <summary>Resets the redline blink phase so re-entering redline flashes on first.</summary>
-    private void ResetRedlineBlink()
-    {
-        _ledBlinkTickCount = 0;
         _ledBlinkOn = true;
+        _ledBlinkPhaseStartUtc = DateTime.UtcNow;
     }
 
     // ---- Wreckfest 2 telemetry: lifecycle + per-tick consumption ------------
@@ -1286,22 +1318,17 @@ public partial class MainWindow : Window
         {
             if (fresh)
             {
-                if (data.RpmRedline > 0 && data.Rpm >= data.RpmRedline)
-                {
-                    // At/above redline: blink all LEDs instead of a solid bar.
-                    ApplyRedlineBlinkLeds();
-                }
-                else
-                {
-                    double span = Math.Max(1, data.RpmRedline - data.RpmIdle);
-                    double v = Math.Clamp((data.Rpm - data.RpmIdle) / span, 0.0, 1.0);
-                    ResetRedlineBlink();
-                    ApplyAxisLeds(v);
-                }
+                // Map idle..redline onto 0..100%. At/above the car's redline the
+                // value saturates to 1.0, so the shared renderer (ApplyAxisLeds ->
+                // ApplyLedLevel) blinks all LEDs as the shift cue; below it shows
+                // the cumulative bar.
+                double span = Math.Max(1, data.RpmRedline - data.RpmIdle);
+                double v = Math.Clamp((data.Rpm - data.RpmIdle) / span, 0.0, 1.0);
+                ApplyAxisLeds(v);
             }
             else
             {
-                ResetRedlineBlink();
+                ResetLedBlink();
                 RpmLedValueLabel.Text = "--"; // no signal
             }
         }
@@ -1618,6 +1645,8 @@ public partial class MainWindow : Window
             return ((int)Math.Round(slider.Value)).ToString();
         if (ReferenceEquals(slider, PedalSensitivitySlider))
             return slider.Value.ToString("F2", CultureInfo.InvariantCulture);
+        if (ReferenceEquals(slider, LedBlinkIntervalSlider))
+            return $"{(int)Math.Round(slider.Value)} ms";
         return $"{(int)Math.Round(slider.Value)}%";
     }
 
@@ -1920,6 +1949,7 @@ public partial class MainWindow : Window
         BrakeDeadzoneSlider.Value = _config.Brake.Deadzone * 100.0;
         ClutchDeadzoneSlider.Value = _config.Clutch.Deadzone * 100.0;
         RpmLedSlider.Value = _config.RpmLedPercent;
+        LedBlinkIntervalSlider.Value = Math.Clamp(_config.LedBlinkIntervalMs, LedBlinkIntervalMinMs, LedBlinkIntervalMaxMs);
         AutoConnectOnStartupCheckBox.IsChecked = _config.AutoConnectOnStartup;
 
         SteeringCenterCapturedLabel.Text = _config.Steering.Center.ToString("X4");
