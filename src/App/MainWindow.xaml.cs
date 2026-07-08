@@ -1369,17 +1369,20 @@ public partial class MainWindow : Window
             }
         }
 
-        // Opt-in Game-FFB: feed the WheelOutput every tick. When telemetry is
-        // fresh, the active profile enables it AND the human is actually driving
-        // the car we command the mapped game force; otherwise we command center
-        // (0) so the slew limiter ramps the wheel back rather than leaving a
-        // force stuck if the game pauses/closes. Gating on PlayerInControl stops
-        // the wheel being driven off-center while the AI takes over the car
-        // (e.g. the post-race leaderboard) so it's centered for the next race.
+        // Opt-in Game-FFB: feed the WheelOutput every tick. Only stream the
+        // game's force while the human is ACTUALLY DRIVING — CONTROL_PLAYER
+        // (not the AI) AND PHYSICS_RUNNING (WF2: "in race and not paused").
+        // Every other state (paused, menus, pre-race, finished, or the AI
+        // driving on the leaderboard) commands center (0), so the slew limiter
+        // ramps the wheel back to center and holds it quiet instead of leaving
+        // a stale constant force that walks the wheel to a lock. Fixes both the
+        // post-race AI wander and the "pause while turned -> wheel drifts to the
+        // opposite extreme" bug.
         bool gameFfbEnabled = profile?.GameFfbEnabled == true;
         if (_gameFfbOutput is { } ffb)
         {
-            double target = (fresh && gameFfbEnabled && data.PlayerInControl) ? MapGameFfbForce(data) : 0.0;
+            bool driving = fresh && gameFfbEnabled && data.PlayerInControl && data.PhysicsRunning;
+            double target = driving ? MapGameFfbForce(data) : 0.0;
             try { ffb.SetForce(target); }
             catch (Exception ex) { StatusText.Text = $"Game FFB write failed: {ex.Message}"; }
             TelemetryStatusLabel.Text += $"\nGame FFB: on — force {target:+0.00;-0.00;0.00}";
