@@ -103,6 +103,42 @@ editing one config file:
   runs) live telemetry status. A sticky bar shows what's currently applied to
   the wheel.
 
+## FAQ
+
+**The app says "G27 not found" / won't connect.**
+OpenG27 needs the wheel on Windows' **generic HID driver**, but Logitech
+software (LGS / G HUB) and its leftover drivers (`wm*`, `lgjoyhid`) often keep it
+bound to a Logitech driver — even after you uninstall the app. Fix: uninstall the
+Logitech software, then get the wheel onto the generic driver. The quickest route
+that's worked for others: **Device Manager → Other devices → right-click the G27 →
+Update driver → Search automatically** → it installs as a **"USB Input Device"** →
+OpenG27 then detects it. If it stays stuck, see the full cleanup in
+[`docs/ENV_SETUP.md`](docs/ENV_SETUP.md#troubleshooting-openg27-says-g27-not-found-leftover-logitech-drivers).
+
+**Device Manager shows the wheel as PID_C294 / "Driving Force" — is that wrong?**
+No, that's normal. A driverless G27 sits in that compatibility mode; OpenG27
+switches it to native (C29B) automatically when you click **Connect**.
+
+**Windows SmartScreen blocks the download / it won't open.**
+The build is unsigned. Click **More info → Run anyway**, or right-click the
+downloaded zip → **Properties → Unblock** before extracting.
+
+**Do I have to turn Memory Integrity off?**
+No — the whole point of OpenG27 is that it runs user-mode, so **Memory Integrity
+stays on**. You just remove the old WingMan drivers (see the setup guide).
+
+**No force feedback in Wreckfest 2.**
+The game's own FFB reaches the wheel via telemetry. Enable WF2's UDP telemetry
+and add the **Wreckfest 2** preset (Profiles tab) — see
+[Enabling Wreckfest 2 telemetry](#enabling-wreckfest-2-telemetry).
+
+**Throttle and clutch feel swapped.**
+Fix it in **Settings → Pedal Assignment** (default: throttle = idx6, clutch =
+idx8, brake = idx7). No code change needed.
+
+**Does it support the G29 / G920 / G25?**
+It's built and tested for the **Logitech G27** only.
+
 ## Building from source
 
 ```
