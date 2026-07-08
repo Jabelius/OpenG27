@@ -1,5 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -23,6 +28,20 @@ public partial class MainWindow : Window
 
     private readonly G27Device _device = new();
     private readonly DispatcherTimer _uiTimer;
+
+    // ---- GitHub-release auto-updater ----------------------------------------
+    //
+    // On launch we ask GitHub (via the injectable IReleaseFetcher) whether a
+    // newer release exists; if so the non-modal UpdateBanner offers a one-click
+    // "Install & restart". The download is verified by SHA-256 (when the release
+    // asset carries a digest), extracted, then a detached helper .cmd swaps the
+    // files after this process exits and relaunches — since a running exe can't
+    // overwrite itself. All failures are caught and fall back to the browser.
+    private readonly IReleaseFetcher _releaseFetcher = new GitHubReleaseFetcher();
+    private static readonly HttpClient UpdateDownloadClient = CreateUpdateDownloadClient();
+    private UpdateInfo? _pendingUpdate;
+
+    private const string ReleasesPageUrl = "https://github.com/Jabelius/OpenG27/releases/latest";
 
     // ---- Instant (live) apply of Settings-tab values ------------------------
     //
@@ -214,8 +233,25 @@ public partial class MainWindow : Window
         // pre-selected) before the user touches anything.
         RefreshDeviceList();
 
+        // Single version source: the About tab reads AppInfo.Version rather
+        // than a hardcoded string, so bumping the const is all a release needs.
+        VersionText.Text = $"v{AppInfo.Version}";
+
         if (_config.AutoConnectOnStartup)
             _ = AutoConnectOnStartupAsync();
+
+        // Kick off the update check once the window is up. It runs on a
+        // background task and never blocks startup or the wheel connect.
+        Loaded += MainWindow_Loaded;
+    }
+
+    private static HttpClient CreateUpdateDownloadClient()
+    {
+        // Downloads (browser_download_url) need the same User-Agent GitHub
+        // expects; no timeout since a release zip can be tens of MB.
+        var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("OpenG27-Updater");
+        return client;
     }
 
     /// <summary>
@@ -1576,6 +1612,283 @@ public partial class MainWindow : Window
         try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) { StatusText.Text = $"Couldn't open link: {ex.Message}"; }
         e.Handled = true;
+    }
+
+    // ---- GitHub-release auto-updater ---------------------------------------
+
+    /// <summary>
+    /// On-launch update check: runs the GitHub lookup off the UI thread (so it
+    /// never delays startup or the wheel connect) and, if a newer release is
+    /// found, reveals the non-modal update banner. Runs once — unhooks itself.
+    /// </summary>
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_Loaded;
+
+        UpdateInfo? info = await UpdateChecker.CheckForUpdateAsync(_releaseFetcher, AppInfo.Version).ConfigureAwait(true);
+        if (info is not null)
+            ShowUpdateAvailable(info);
+    }
+
+    /// <summary>
+    /// Manual "Check for updates" (About tab). Unlike the launch path this
+    /// distinguishes the three outcomes the user cares about — up to date,
+    /// update available, or couldn't reach GitHub — by fetching the JSON then
+    /// parsing it locally.
+    /// </summary>
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateCheckResultLabel.Text = "Checking...";
+        try
+        {
+            string? json = await _releaseFetcher.FetchLatestReleaseJsonAsync().ConfigureAwait(true);
+            if (json is null)
+            {
+                UpdateCheckResultLabel.Text = "Couldn't check (offline?)";
+                return;
+            }
+
+            UpdateInfo? info = UpdateChecker.ParseRelease(json, AppInfo.Version);
+            if (info is not null)
+            {
+                UpdateCheckResultLabel.Text = $"Update {info.Version} available.";
+                ShowUpdateAvailable(info);
+            }
+            else
+            {
+                UpdateCheckResultLabel.Text = "You're up to date.";
+            }
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Records the pending update and reveals the non-modal install banner.</summary>
+    private void ShowUpdateAvailable(UpdateInfo info)
+    {
+        _pendingUpdate = info;
+        UpdateBannerText.Text = $"Update {info.Version} available. Install and restart now?";
+        UpdateInstallButton.IsEnabled = true;
+        UpdateLaterButton.IsEnabled = true;
+        UpdateBanner.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>"Later" — dismiss the banner; the update is still reachable via the About tab.</summary>
+    private void UpdateLaterButton_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateBanner.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// One-click "Install &amp; restart": download → verify → extract → spawn a
+    /// detached helper that swaps the files after we exit → shut down. Any
+    /// failure is caught and surfaced in the status bar (with a browser
+    /// fallback for the non-writable / robocopy cases).
+    /// </summary>
+    private async void UpdateInstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate is not { } info)
+            return;
+
+        UpdateInstallButton.IsEnabled = false;
+        UpdateLaterButton.IsEnabled = false;
+        try
+        {
+            await ApplyUpdateAsync(info).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Update failed: {ex.Message} — opening the release page instead.";
+            OpenReleasePage();
+            UpdateInstallButton.IsEnabled = true;
+            UpdateLaterButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
+    /// Downloads the release zip to <c>%TEMP%\OpenG27Update</c>, verifies it by
+    /// SHA-256 (or a size sanity-check when no digest was published), extracts
+    /// it, writes and launches a detached <c>apply-update.cmd</c> helper, then
+    /// shuts the app down so the helper can replace the running files and
+    /// relaunch. Returns early (leaving the banner usable) on a verification
+    /// mismatch or a non-writable app directory.
+    /// </summary>
+    private async Task ApplyUpdateAsync(UpdateInfo info)
+    {
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "OpenG27Update");
+        string extractDir = System.IO.Path.Combine(tempRoot, "extracted");
+        string zipPath = System.IO.Path.Combine(tempRoot, $"OpenG27-{info.Version}.zip");
+
+        // Start from a clean temp folder (also clears any earlier failed run).
+        try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { /* best effort */ }
+        Directory.CreateDirectory(tempRoot);
+
+        StatusText.Text = $"Downloading update {info.Version}...";
+        await DownloadFileAsync(info.DownloadUrl, zipPath, info.Size).ConfigureAwait(true);
+
+        // Verify: SHA-256 when the release asset carries a digest, else a size
+        // sanity-check. A mismatch aborts and deletes the file — never applied.
+        if (!string.IsNullOrWhiteSpace(info.Sha256))
+        {
+            StatusText.Text = "Verifying download (SHA-256)...";
+            string actual = await ComputeSha256Async(zipPath).ConfigureAwait(true);
+            if (!string.Equals(actual, info.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(zipPath); } catch { /* best effort */ }
+                StatusText.Text = "Update aborted: checksum mismatch (download corrupted). Nothing was changed.";
+                UpdateInstallButton.IsEnabled = true;
+                UpdateLaterButton.IsEnabled = true;
+                return;
+            }
+        }
+        else
+        {
+            var fi = new FileInfo(zipPath);
+            if (info.Size > 0 && fi.Length != info.Size)
+            {
+                try { File.Delete(zipPath); } catch { /* best effort */ }
+                StatusText.Text = "Update aborted: downloaded size didn't match. Nothing was changed.";
+                UpdateInstallButton.IsEnabled = true;
+                UpdateLaterButton.IsEnabled = true;
+                return;
+            }
+        }
+
+        StatusText.Text = "Extracting update...";
+        await Task.Run(() => ZipFile.ExtractToDirectory(zipPath, extractDir)).ConfigureAwait(true);
+
+        // The release zip contains a top-level OpenG27\ folder.
+        string extractedAppDir = System.IO.Path.Combine(extractDir, "OpenG27");
+        if (!Directory.Exists(extractedAppDir))
+            throw new DirectoryNotFoundException("Update package layout was unexpected (no OpenG27 folder).");
+
+        string appBaseDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+
+        // A running exe can't overwrite itself, but if the app folder itself
+        // isn't writable (e.g. Program Files without elevation) the helper's
+        // robocopy would fail — fall back to the browser instead of pretending.
+        if (!IsDirectoryWritable(appBaseDir))
+        {
+            StatusText.Text = "Can't update in place (app folder isn't writable). Opening the release page...";
+            OpenReleasePage();
+            UpdateInstallButton.IsEnabled = true;
+            UpdateLaterButton.IsEnabled = true;
+            return;
+        }
+
+        string exePath = System.IO.Path.Combine(appBaseDir, "OpenG27.App.exe");
+        string scriptPath = System.IO.Path.Combine(tempRoot, "apply-update.cmd");
+        File.WriteAllText(scriptPath, BuildApplyUpdateScript(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        // Launch the helper detached and hidden, passing PID + paths as args.
+        int pid = Environment.ProcessId;
+        var psi = new ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            Arguments = $"/c \"\"{scriptPath}\" {pid} \"{extractedAppDir}\" \"{appBaseDir}\" \"{exePath}\" \"{tempRoot}\"\"",
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            WorkingDirectory = System.IO.Path.GetTempPath()
+        };
+        Process.Start(psi);
+
+        StatusText.Text = "Update ready — restarting...";
+
+        // Cleanly shut down so the helper can replace the files and relaunch.
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// The detached helper. Waits for THIS process (PID = %1) to exit, mirrors
+    /// the extracted OpenG27 folder (%2) over the app dir (%3) with robocopy,
+    /// relaunches the exe (%4), then removes the temp files (%5). Written once
+    /// per install; args are quoted so paths with spaces survive.
+    /// </summary>
+    private static string BuildApplyUpdateScript() =>
+        "@echo off\r\n" +
+        "setlocal\r\n" +
+        "set \"PID=%~1\"\r\n" +
+        "set \"SRC=%~2\"\r\n" +
+        "set \"DEST=%~3\"\r\n" +
+        "set \"EXE=%~4\"\r\n" +
+        "set \"TMP=%~5\"\r\n" +
+        "\r\n" +
+        ":waitloop\r\n" +
+        "tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul\r\n" +
+        "if not errorlevel 1 (\r\n" +
+        "    timeout /t 1 /nobreak >nul\r\n" +
+        "    goto waitloop\r\n" +
+        ")\r\n" +
+        "\r\n" +
+        "robocopy \"%SRC%\" \"%DEST%\" /E /R:3 /W:1 >nul\r\n" +
+        "start \"\" \"%EXE%\"\r\n" +
+        "timeout /t 2 /nobreak >nul\r\n" +
+        "rmdir /s /q \"%TMP%\" >nul 2>&1\r\n";
+
+    /// <summary>Downloads <paramref name="url"/> to <paramref name="destPath"/>, streaming with a % progress readout in the status bar.</summary>
+    private async Task DownloadFileAsync(string url, string destPath, long expectedSize)
+    {
+        using HttpResponseMessage response =
+            await UpdateDownloadClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(true);
+        response.EnsureSuccessStatusCode();
+
+        long total = response.Content.Headers.ContentLength ?? expectedSize;
+        await using Stream src = await response.Content.ReadAsStreamAsync().ConfigureAwait(true);
+        await using var dst = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None);
+
+        var buffer = new byte[81920];
+        long readTotal = 0;
+        int lastPct = -1;
+        int n;
+        while ((n = await src.ReadAsync(buffer).ConfigureAwait(true)) > 0)
+        {
+            await dst.WriteAsync(buffer.AsMemory(0, n)).ConfigureAwait(true);
+            readTotal += n;
+            if (total > 0)
+            {
+                int pct = (int)(readTotal * 100 / total);
+                if (pct != lastPct)
+                {
+                    lastPct = pct;
+                    StatusText.Text = $"Downloading update... {pct}% ({readTotal / 1024 / 1024} / {total / 1024 / 1024} MB)";
+                }
+            }
+        }
+    }
+
+    /// <summary>Computes the SHA-256 of a file as an uppercase hex string.</summary>
+    private static async Task<string> ComputeSha256Async(string path)
+    {
+        await using var stream = File.OpenRead(path);
+        using var sha = SHA256.Create();
+        byte[] hash = await sha.ComputeHashAsync(stream).ConfigureAwait(false);
+        return Convert.ToHexString(hash);
+    }
+
+    /// <summary>Probes whether the app directory can be written to (so the in-place helper swap can succeed).</summary>
+    private static bool IsDirectoryWritable(string dir)
+    {
+        try
+        {
+            string probe = System.IO.Path.Combine(dir, $".og27_write_{Guid.NewGuid():N}.tmp");
+            File.WriteAllText(probe, string.Empty);
+            File.Delete(probe);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Opens the GitHub releases page in the default browser (the fallback when an in-place update can't proceed).</summary>
+    private void OpenReleasePage()
+    {
+        try { Process.Start(new ProcessStartInfo(ReleasesPageUrl) { UseShellExecute = true }); }
+        catch (Exception ex) { StatusText.Text = $"Couldn't open release page: {ex.Message}"; }
     }
 
     // --- Editable value boxes ---------------------------------------------

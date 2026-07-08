@@ -12,11 +12,23 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
+        <!-- Update banner (non-modal; shown only when a newer GitHub release is found) -->
+        <Border x:Name="UpdateBanner" Grid.Row="0" Background="#FFF6D5" BorderBrush="#E0A800" BorderThickness="1" Padding="8" Margin="0,0,0,8" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="UpdateBannerText" Text="Update available" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button x:Name="UpdateInstallButton" Content="Install &amp; restart" Width="130" Margin="0,0,8,0" Click="UpdateInstallButton_Click"
+                        ToolTip="Downloads the update from GitHub, verifies it, swaps the app files and relaunches."/>
+                <Button x:Name="UpdateLaterButton" Content="Later" Width="70" Click="UpdateLaterButton_Click"
+                        ToolTip="Dismiss for now — you can install later from the About tab."/>
+            </StackPanel>
+        </Border>
+
         <!-- Connection bar (always visible, outside tabs) -->
-        <Border Grid.Row="0" BorderBrush="Gray" BorderThickness="1" Padding="8" Margin="0,0,0,8">
+        <Border Grid.Row="1" BorderBrush="Gray" BorderThickness="1" Padding="8" Margin="0,0,0,8">
             <StackPanel>
                 <!-- Line 1: device selection + connect -->
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -40,11 +52,11 @@
         </Border>
 
         <!-- Currently-applied wheel settings (sticky, always visible above the tabs) -->
-        <GroupBox Grid.Row="1" Header="CURRENTLY APPLIED TO WHEEL" Margin="0,0,0,8">
+        <GroupBox Grid.Row="2" Header="CURRENTLY APPLIED TO WHEEL" Margin="0,0,0,8">
             <TextBlock x:Name="AppliedSettingsLabel" Text="Range 900°  |  Autocenter 0%  |  Damper 0%  |  Friction 0%  |  Gain 100%  |  RPM LEDs 0%" Margin="6" FontWeight="Bold"/>
         </GroupBox>
 
-        <TabControl Grid.Row="2">
+        <TabControl Grid.Row="3">
             <!-- Monitor tab: raw bytes, bit grid, decoded readouts -->
             <TabItem Header="Monitor">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -382,7 +394,12 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="16" MaxWidth="640" HorizontalAlignment="Left">
                         <TextBlock Text="OpenG27" FontSize="26" FontWeight="Bold"/>
-                        <TextBlock Text="v1.0.0" Foreground="Gray" Margin="0,0,0,12"/>
+                        <TextBlock x:Name="VersionText" Foreground="Gray" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button x:Name="CheckUpdatesButton" Content="Check for updates" Width="140" Click="CheckUpdatesButton_Click"
+                                    ToolTip="Checks GitHub for a newer release. If one is found you can install it with one click."/>
+                            <TextBlock x:Name="UpdateCheckResultLabel" Text="" Foreground="Gray" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        </StackPanel>
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"
                                    Text="User-mode control panel and force feedback for the Logitech G27 on Windows 11 — with Memory Integrity on and no Logitech driver installed. Live wheel settings, per-game profiles, and Wreckfest 2 telemetry-driven force feedback, RPM shift-LEDs and per-car steering range."/>
 
