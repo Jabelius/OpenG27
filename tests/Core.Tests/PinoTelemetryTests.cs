@@ -36,6 +36,9 @@ public class PinoTelemetryTests
         Assert.Equal(-0.07654980f, data.FfbForce, 5);
         Assert.False(data.FfbEnabled); // flags byte == 0 in this capture
         Assert.Equal(750, data.SteeringLockToLock);
+        Assert.Equal(11, data.PlayerStatusFlags); // 0b01011 = IN_RACE|CAR_DRIVABLE|CONTROL_PLAYER
+        Assert.True(data.PlayerInControl);
+        Assert.False(data.AiInControl);
     }
 
     [Fact]

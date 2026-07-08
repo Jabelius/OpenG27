@@ -9,7 +9,7 @@ namespace OpenG27.Core;
 /// </summary>
 public readonly struct Wf2Telemetry
 {
-    public Wf2Telemetry(int rpm, int rpmMax, int rpmRedline, int rpmIdle, float ffbForce, bool ffbEnabled, int steeringLockToLock)
+    public Wf2Telemetry(int rpm, int rpmMax, int rpmRedline, int rpmIdle, float ffbForce, bool ffbEnabled, int steeringLockToLock, ushort playerStatusFlags)
     {
         Rpm = rpm;
         RpmMax = rpmMax;
@@ -18,6 +18,7 @@ public readonly struct Wf2Telemetry
         FfbForce = ffbForce;
         FfbEnabled = ffbEnabled;
         SteeringLockToLock = steeringLockToLock;
+        PlayerStatusFlags = playerStatusFlags;
     }
 
     /// <summary>Current engine RPM.</summary>
@@ -54,4 +55,25 @@ public readonly struct Wf2Telemetry
     /// whatever car the player is driving. 0 when no car is loaded.
     /// </summary>
     public int SteeringLockToLock { get; }
+
+    /// <summary>
+    /// Player status bitfield (Main packet U16 at byte offset 1090). Bits:
+    /// IN_RACE=1&lt;&lt;0, CAR_DRIVABLE=1&lt;&lt;1, PHYSICS_RUNNING=1&lt;&lt;2,
+    /// CONTROL_PLAYER=1&lt;&lt;3, CONTROL_AI=1&lt;&lt;4. Used to gate Game-FFB so the
+    /// wheel goes quiet when the AI takes over the car (e.g. post-race
+    /// leaderboard) instead of being driven off-center by phantom force.
+    /// </summary>
+    public ushort PlayerStatusFlags { get; }
+
+    /// <summary>IN_RACE flag (bit 0).</summary>
+    public bool InRace => (PlayerStatusFlags & (1 << 0)) != 0;
+
+    /// <summary>PHYSICS_RUNNING flag (bit 2).</summary>
+    public bool PhysicsRunning => (PlayerStatusFlags & (1 << 2)) != 0;
+
+    /// <summary>CONTROL_PLAYER flag (bit 3) — the human is driving the car.</summary>
+    public bool PlayerInControl => (PlayerStatusFlags & (1 << 3)) != 0;
+
+    /// <summary>CONTROL_AI flag (bit 4) — the AI is driving the car.</summary>
+    public bool AiInControl => (PlayerStatusFlags & (1 << 4)) != 0;
 }

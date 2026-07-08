@@ -49,6 +49,14 @@ public partial class MainWindow : Window
     // changes rather than every ~30 Hz tick. -1 = "unknown", forces the next write.
     private int _lastLedMask = -1;
 
+    // Redline rev-LED blink (Change 3): at/above the car's redline the solid
+    // cumulative bar is replaced by all 5 LEDs blinking as a hard shift cue.
+    // The blink phase advances on the ~30 Hz UI tick — toggling every
+    // LedBlinkTicksPerPhase ticks yields a ~5 Hz blink (within the 4–6 Hz
+    // target). _ledBlinkOn starts true so entering redline flashes on first.
+    private int _ledBlinkTickCount;
+    private bool _ledBlinkOn = true;
+
     // ---- Wreckfest 2 UDP telemetry ---------------------------------------
     //
     // The listener runs its receive loop on a background thread; each Main
@@ -92,6 +100,10 @@ public partial class MainWindow : Window
     // Telemetry older than this is treated as "no signal" (game paused/closed),
     // so the LEDs blank and the game force ramps back to center.
     private const double TelemetryStaleMs = 500.0;
+
+    // Rev-LED redline blink: ticks per on/off phase at the ~30 Hz UI tick.
+    // 3 ticks/phase -> ~6-tick full cycle -> ~5 Hz blink (in the 4–6 Hz band).
+    private const int LedBlinkTicksPerPhase = 3;
 
     // ---- Per-game profiles / auto-detection ------------------------------
     private List<GameProfile> _gameProfiles = GameProfileStore.Load();
@@ -1134,15 +1146,51 @@ public partial class MainWindow : Window
     {
         int pct = (int)Math.Round(Math.Clamp(value01, 0.0, 1.0) * 100);
         RpmLedValueLabel.Text = $"{pct}%";
+        WriteLedMask(Lg4ffReports.LedBarForPercent(pct), pct);
+    }
 
+    /// <summary>
+    /// Writes an explicit LED bitmask to the wheel, guarded by
+    /// <see cref="_lastLedMask"/> so a HID report is only sent when the shown
+    /// mask actually changes (no per-tick spam). No-op when disconnected.
+    /// <paramref name="pct"/> is recorded for the applied-settings readout only.
+    /// </summary>
+    private void WriteLedMask(byte mask, int pct)
+    {
         if (_device.Transport is not { } t) return;
-        byte mask = Lg4ffReports.LedBarForPercent(pct);
         if (mask == _lastLedMask) return;
 
         SafeWrite(t, Lg4ffReports.SetLeds(mask));
         _lastLedMask = mask;
         _appliedRpmLedPercent = pct;
         RefreshAppliedSettingsReadout();
+    }
+
+    /// <summary>
+    /// Redline shift cue: blinks all 5 rev LEDs (full bar &lt;-&gt; off), phase
+    /// advanced off the ~30 Hz UI tick (see <see cref="LedBlinkTicksPerPhase"/>).
+    /// Only writes when the shown mask flips, so it rides the same
+    /// <see cref="_lastLedMask"/> change-guard as the solid bar.
+    /// </summary>
+    private void ApplyRedlineBlinkLeds()
+    {
+        RpmLedValueLabel.Text = "100%";
+
+        if (++_ledBlinkTickCount >= LedBlinkTicksPerPhase)
+        {
+            _ledBlinkTickCount = 0;
+            _ledBlinkOn = !_ledBlinkOn;
+        }
+
+        byte mask = _ledBlinkOn ? Lg4ffReports.LedBarForPercent(100) : (byte)0x00;
+        WriteLedMask(mask, 100);
+    }
+
+    /// <summary>Resets the redline blink phase so re-entering redline flashes on first.</summary>
+    private void ResetRedlineBlink()
+    {
+        _ledBlinkTickCount = 0;
+        _ledBlinkOn = true;
     }
 
     // ---- Wreckfest 2 telemetry: lifecycle + per-tick consumption ------------
@@ -1238,24 +1286,37 @@ public partial class MainWindow : Window
         {
             if (fresh)
             {
-                double span = Math.Max(1, data.RpmRedline - data.RpmIdle);
-                double v = Math.Clamp((data.Rpm - data.RpmIdle) / span, 0.0, 1.0);
-                ApplyAxisLeds(v);
+                if (data.RpmRedline > 0 && data.Rpm >= data.RpmRedline)
+                {
+                    // At/above redline: blink all LEDs instead of a solid bar.
+                    ApplyRedlineBlinkLeds();
+                }
+                else
+                {
+                    double span = Math.Max(1, data.RpmRedline - data.RpmIdle);
+                    double v = Math.Clamp((data.Rpm - data.RpmIdle) / span, 0.0, 1.0);
+                    ResetRedlineBlink();
+                    ApplyAxisLeds(v);
+                }
             }
             else
             {
+                ResetRedlineBlink();
                 RpmLedValueLabel.Text = "--"; // no signal
             }
         }
 
         // Opt-in Game-FFB: feed the WheelOutput every tick. When telemetry is
-        // fresh and the active profile enables it we command the mapped game
-        // force; otherwise we command center (0) so the slew limiter ramps the
-        // wheel back rather than leaving a force stuck if the game pauses/closes.
+        // fresh, the active profile enables it AND the human is actually driving
+        // the car we command the mapped game force; otherwise we command center
+        // (0) so the slew limiter ramps the wheel back rather than leaving a
+        // force stuck if the game pauses/closes. Gating on PlayerInControl stops
+        // the wheel being driven off-center while the AI takes over the car
+        // (e.g. the post-race leaderboard) so it's centered for the next race.
         bool gameFfbEnabled = profile?.GameFfbEnabled == true;
         if (_gameFfbOutput is { } ffb)
         {
-            double target = (fresh && gameFfbEnabled) ? MapGameFfbForce(data) : 0.0;
+            double target = (fresh && gameFfbEnabled && data.PlayerInControl) ? MapGameFfbForce(data) : 0.0;
             try { ffb.SetForce(target); }
             catch (Exception ex) { StatusText.Text = $"Game FFB write failed: {ex.Message}"; }
             TelemetryStatusLabel.Text += $"\nGame FFB: on — force {target:+0.00;-0.00;0.00}";

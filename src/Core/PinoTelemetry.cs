@@ -38,6 +38,11 @@ public static class PinoTelemetry
     // wheelBase float=4 -> steeringWheelLockToLock@370.
     private const int OffsetSteeringLockToLock = 370;
 
+    // Player status bitfield (within Main): U16 PlayerStatusFlags. Bits:
+    // IN_RACE=1<<0, CAR_DRIVABLE=1<<1, PHYSICS_RUNNING=1<<2,
+    // CONTROL_PLAYER=1<<3, CONTROL_AI=1<<4.
+    private const int OffsetPlayerStatusFlags = 1090;
+
     // InputExtended (within Main): U8 flags, float ffbForce.
     private const int OffsetInputFlags = 1092;
     private const int OffsetFfbForce = 1093;
@@ -76,8 +81,9 @@ public static class PinoTelemetry
         float ffbForce = BinaryPrimitives.ReadSingleLittleEndian(datagram.Slice(OffsetFfbForce, 4));
         bool ffbEnabled = (datagram[OffsetInputFlags] & InputFlagsFfbEnabled) != 0;
         int steeringLockToLock = BinaryPrimitives.ReadInt32LittleEndian(datagram.Slice(OffsetSteeringLockToLock, 4));
+        ushort playerStatusFlags = BinaryPrimitives.ReadUInt16LittleEndian(datagram.Slice(OffsetPlayerStatusFlags, 2));
 
-        data = new Wf2Telemetry(rpm, rpmMax, rpmRedline, rpmIdle, ffbForce, ffbEnabled, steeringLockToLock);
+        data = new Wf2Telemetry(rpm, rpmMax, rpmRedline, rpmIdle, ffbForce, ffbEnabled, steeringLockToLock, playerStatusFlags);
         return true;
     }
 }
