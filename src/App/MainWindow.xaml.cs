@@ -1413,13 +1413,21 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyAutoRangeTick(Wf2Telemetry data, bool fresh)
     {
-        bool active = _activeGameProfile?.AutoRangeFromGame == true && fresh && _device.Transport is not null;
+        // "Engaged" = the feature is on for the active profile and the wheel is
+        // connected. Deliberately NOT gated on telemetry freshness: once we've
+        // matched the car's lock-to-lock we HOLD that range through pauses,
+        // leaderboards and race-end. We only revert to the base rotation when
+        // the feature is actually turned off or the game closes (profile
+        // deactivates) — not on a stale-telemetry blip, which was making the
+        // range flip-flop ("(from game)" <-> "(base restored)") every race end.
+        bool engaged = _activeGameProfile?.AutoRangeFromGame == true && _device.Transport is not null;
 
-        if (active && _device.Transport is { } t)
+        if (engaged && _device.Transport is { } t)
         {
-            // Only act on a valid, changed game value. 0 (or negative) means no
-            // car loaded yet — leave the wheel on whatever range is applied.
-            if (data.SteeringLockToLock > 0)
+            // Apply the car's steering lock only on a FRESH, valid, changed
+            // value (0/negative = no car loaded yet; stale = paused/leaderboard,
+            // so we hold the current range rather than touch it).
+            if (fresh && data.SteeringLockToLock > 0)
             {
                 int deg = Math.Clamp(data.SteeringLockToLock, WheelMinRangeDeg, WheelMaxRangeDeg);
                 if (deg != _lastAutoRangeDeg)
@@ -1435,14 +1443,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Not active this tick. If we WERE active, restore the user's manual
-        // rotation to the wheel exactly once (so turning auto-range off — or
-        // the game closing — returns to the manual setting), then reset state.
+        // Auto-range is no longer engaged (feature turned off, or the game
+        // closed so the profile deactivated). If it WAS engaged, restore the
+        // base rotation once, then reset state. This no longer fires on a mere
+        // telemetry pause, so it doesn't churn at race end.
         if (_autoRangeWasActive)
         {
-            // Restore the base rotation range: the active profile's while it is
-            // still running (auto-range merely paused on stale telemetry), or
-            // the app's manual setting once the profile has deactivated.
+            // Base rotation: the active profile's if one is still applied,
+            // otherwise the app's manual setting.
             int restoreDeg = _activeGameProfile?.RotationDeg ?? _config.RotationDeg;
             if (_device.Transport is { } t2)
             {
