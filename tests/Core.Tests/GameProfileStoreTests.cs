@@ -97,7 +97,6 @@ public class GameProfileStoreTests : IDisposable
         Assert.False(profile.GameFfbEnabled);
         Assert.Equal(100, profile.GameFfbGain);
         Assert.False(profile.GameFfbInvert);
-        Assert.False(profile.AutoRangeFromGame);
         Assert.False(profile.LedsFromTelemetryRpm);
     }
 
@@ -116,7 +115,6 @@ public class GameProfileStoreTests : IDisposable
                 GameFfbEnabled: true,
                 GameFfbGain: 130,
                 GameFfbInvert: true,
-                AutoRangeFromGame: true,
                 LedsFromTelemetryRpm: true),
         };
 
@@ -132,7 +130,6 @@ public class GameProfileStoreTests : IDisposable
         Assert.True(p.GameFfbEnabled);
         Assert.Equal(130, p.GameFfbGain);
         Assert.True(p.GameFfbInvert);
-        Assert.True(p.AutoRangeFromGame);
         Assert.True(p.LedsFromTelemetryRpm);
     }
 
@@ -156,7 +153,6 @@ public class GameProfileStoreTests : IDisposable
         Assert.False(profile.GameFfbEnabled);
         Assert.Equal(100, profile.GameFfbGain);
         Assert.False(profile.GameFfbInvert);
-        Assert.False(profile.AutoRangeFromGame);
         Assert.False(profile.LedsFromTelemetryRpm);
     }
 
@@ -197,7 +193,6 @@ public class GameProfileStoreTests : IDisposable
         Assert.True(preset.GameFfbEnabled);
         Assert.Equal(100, preset.GameFfbGain);
         Assert.True(preset.GameFfbInvert); // WF2 ffbForce sign is opposite the G27 constant-force direction.
-        Assert.True(preset.AutoRangeFromGame);
         Assert.True(preset.LedsFromTelemetryRpm);
 
         // The Pino format's static port is the WF2 default (23123).

@@ -51,7 +51,6 @@ public partial class GameProfileEditorWindow : Window
         GameFfbEnabledCheckBox.IsChecked = source.GameFfbEnabled;
         GameFfbGainSlider.Value = source.GameFfbGain;
         GameFfbInvertCheckBox.IsChecked = source.GameFfbInvert;
-        AutoRangeCheckBox.IsChecked = source.AutoRangeFromGame;
         LedsFromRpmCheckBox.IsChecked = source.LedsFromTelemetryRpm;
 
         UpdateTelemetrySectionVisibility();
@@ -212,7 +211,6 @@ public partial class GameProfileEditorWindow : Window
             GameFfbEnabled: GameFfbEnabledCheckBox.IsChecked == true,
             GameFfbGain: (int)Math.Round(GameFfbGainSlider.Value),
             GameFfbInvert: GameFfbInvertCheckBox.IsChecked == true,
-            AutoRangeFromGame: AutoRangeCheckBox.IsChecked == true,
             LedsFromTelemetryRpm: LedsFromRpmCheckBox.IsChecked == true);
 
         DialogResult = true;

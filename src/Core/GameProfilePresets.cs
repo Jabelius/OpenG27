@@ -22,7 +22,6 @@ public static class GameProfilePresets
         GameFfbEnabled: true,
         GameFfbGain: 100,
         GameFfbInvert: true, // WF2's ffbForce sign is opposite the G27 constant-force direction; verified on hardware.
-        AutoRangeFromGame: true,
         LedsFromTelemetryRpm: true);
 
     /// <summary>All built-in presets, in menu order.</summary>

@@ -77,9 +77,6 @@
                         <CheckBox x:Name="GameFfbInvertCheckBox" Content="Invert force direction" Margin="0,0,0,8"
                                   ToolTip="Flip this if the wheel pushes the wrong way. The game's sign convention may not match the G27's constant-force direction."/>
 
-                        <CheckBox x:Name="AutoRangeCheckBox" Content="Auto-match rotation to car (telemetry)" Margin="0,0,0,8"
-                                  ToolTip="When on, the wheel's lock-to-lock rotation follows the current car's steeringWheelLockToLock telemetry while this game runs, overriding the Rotation° above. Requires telemetry enabled and the wheel connected."/>
-
                         <CheckBox x:Name="LedsFromRpmCheckBox" Content="Drive rev/shift LEDs from engine RPM"
                                   ToolTip="When on, the G27's rev-LED bar follows live engine RPM as a shift indicator while this game runs, overriding the global LED source in Settings. Reverts when the game closes."/>
                     </StackPanel>

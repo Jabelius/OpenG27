@@ -78,7 +78,6 @@ public delegate bool TelemetryTryParse(ReadOnlySpan<byte> datagram, out Wf2Telem
 /// <param name="GameFfbEnabled">OPT-IN: stream the game's own ffbForce to the wheel as constant force (real collision/steering feel).</param>
 /// <param name="GameFfbGain">Game-FFB strength percentage (0..150) applied on top of the master gain.</param>
 /// <param name="GameFfbInvert">Flip the sign of the streamed game force if the wheel pushes the wrong way.</param>
-/// <param name="AutoRangeFromGame">Auto-match the wheel's rotation range to the current car's steeringWheelLockToLock telemetry.</param>
 /// <param name="LedsFromTelemetryRpm">Drive the rev/shift LEDs from live engine RPM while this profile is active (overriding the global LED source).</param>
 public sealed record GameProfile(
     string Name,
@@ -90,7 +89,6 @@ public sealed record GameProfile(
     bool GameFfbEnabled = false,
     int GameFfbGain = 100,
     bool GameFfbInvert = false,
-    bool AutoRangeFromGame = false,
     bool LedsFromTelemetryRpm = false)
 {
     /// <summary>True when this profile emits telemetry the app can listen for.</summary>
