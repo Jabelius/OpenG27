@@ -11,12 +11,13 @@ the reverse-engineered lg4ff HID protocol), so you can keep Memory Integrity
 on and still get calibration, force feedback, rev LEDs and per-game profiles.
 
 For **Wreckfest 2** it also reads the game's official UDP telemetry to deliver
-the game's *own* force feedback (collisions, gravel, steering weight), a rev/
-shift-light bar driven by engine RPM, and automatic steering-range matching per
-car — none of which the driverless wheel can receive through DirectInput.
+the game's *own* force feedback (collisions, gravel, steering weight) and a rev/
+shift-light bar driven by engine RPM — neither of which the driverless wheel can
+receive through DirectInput. Steering rotation always follows your own profile
+setting, never the game.
 
 > Scope: built and hardware-validated for the **Logitech G27** on **Windows 11**.
-> The live force-feedback-from-telemetry, RPM LEDs and auto-range features are
+> The live force-feedback-from-telemetry and RPM LEDs features are
 > **Wreckfest 2**-specific (they use WF2's "Pino" telemetry format). The rest of
 > the control panel works for the wheel in any game.
 
@@ -36,15 +37,15 @@ car — none of which the driverless wheel can receive through DirectInput.
 3. **Calibrate** steering and pedals once on the Calibration tab.
 4. **Add your game profile** — on the **Profiles** tab, click **Add preset ▾ →
    Wreckfest 2**. That's a ready-to-go profile (correct process match, telemetry
-   on, Game-FFB, RPM LEDs, auto-range). For other games, click **Add** and pick
+   on, Game-FFB, RPM LEDs). For other games, click **Add** and pick
    the game's process/exe with the picker.
 5. **(Wreckfest 2 only)** enable the game's telemetry output — see
    [Enabling Wreckfest 2 telemetry](#enabling-wreckfest-2-telemetry) below.
 
 ## Enabling Wreckfest 2 telemetry
 
-OpenG27's Wreckfest 2 features (in-game force feedback, RPM shift-LEDs, per-car
-auto-range) read Wreckfest 2's official UDP telemetry. You enable it once by
+OpenG27's Wreckfest 2 features (in-game force feedback, RPM shift-LEDs) read
+Wreckfest 2's official UDP telemetry. You enable it once by
 editing one config file:
 
 1. **Find the config file.** Paste this into File Explorer's address bar:
@@ -96,8 +97,8 @@ editing one config file:
   and each has a plain-language tooltip.
 - **Profiles** — per-game settings applied automatically when the game is
   detected running. Click **Add preset ▾ → Wreckfest 2** for a ready-to-go
-  profile: real in-game force feedback, RPM shift-LEDs and per-car auto-range,
-  no configuration needed. Use the process picker to point a profile at a game
+  profile: real in-game force feedback and RPM shift-LEDs, no configuration
+  needed. Use the process picker to point a profile at a game
   by selecting a running process or browsing for its `.exe`.
 - **Monitor** — live input decode, raw HID report, and (while a telemetry game
   runs) live telemetry status. A sticky bar shows what's currently applied to
