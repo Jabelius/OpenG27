@@ -78,9 +78,6 @@ public sealed class SharedMemoryTelemetry : ITelemetrySource
     private const int Pc2GameStateOffset = 8, Pc2Playing = 2, Pc2RpmOffset = 6852, Pc2MaxRpmOffset = 6856,
         Pc2LateralAccelOffset = 6956, Pc2SequenceOffset = 7320, Pc2MinVersion = 9;
 
-    /// <summary>Lateral acceleration (m/s²) that maps to full synthetic force: 2 g.</summary>
-    public const float Pc2FullScaleAccel = 2f * 9.81f;
-
     public static SharedMemoryTelemetry AssettoCorsa() =>
         new("Assetto Corsa", AcPhysicsMap, AcGraphicsMap, DecodeAssettoCorsa, 4096, AcStatusOffset + 4);
 
@@ -127,7 +124,7 @@ public sealed class SharedMemoryTelemetry : ITelemetrySource
         if (mem.Length < Pc2SequenceOffset + 4 || I32(mem, 0) < Pc2MinVersion || (I32(mem, Pc2SequenceOffset) & 1) != 0)
             return false;
         bool playing = I32(mem, Pc2GameStateOffset) == Pc2Playing;
-        float force = Math.Clamp(-F32(mem, Pc2LateralAccelOffset) / Pc2FullScaleAccel, -1f, 1f);
+        float force = UdpGameTelemetry.SyntheticForce(F32(mem, Pc2LateralAccelOffset));
         int maxRpm = (int)F32(mem, Pc2MaxRpmOffset);
         t = new Wf2Telemetry((int)F32(mem, Pc2RpmOffset), maxRpm, maxRpm, 0, force, true, playing ? DrivingFlags : (ushort)0);
         return true;

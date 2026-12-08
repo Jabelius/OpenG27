@@ -20,6 +20,9 @@ public sealed class TelemetryListener : ITelemetrySource
     public const int DefaultPort = 23123;
 
     private readonly int _port;
+    private readonly TelemetryTryParse _parse;
+    private readonly bool _raiseOnChangeOnly;
+    private Wf2Telemetry _last;
 
     private UdpClient? _client;
     private Thread? _receiveThread;
@@ -28,7 +31,15 @@ public sealed class TelemetryListener : ITelemetrySource
     private long _mainCount;
 
     /// <param name="port">UDP port to bind on loopback (defaults to <see cref="DefaultPort"/>).</param>
-    public TelemetryListener(int port = DefaultPort) => _port = port;
+    /// <param name="parse">Datagram parser (defaults to Wreckfest 2 Pino).</param>
+    /// <param name="raiseOnChangeOnly">Skip frames identical to the last one, so a game that keeps sending a frozen
+    /// frame while paused goes stale and the App centers the wheel.</param>
+    public TelemetryListener(int port = DefaultPort, TelemetryTryParse? parse = null, bool raiseOnChangeOnly = false)
+    {
+        _port = port;
+        _parse = parse ?? PinoTelemetry.TryParseMain;
+        _raiseOnChangeOnly = raiseOnChangeOnly;
+    }
 
     /// <summary>Raised for every successfully decoded Main packet.</summary>
     public event Action<Wf2Telemetry>? MainReceived;
@@ -108,8 +119,12 @@ public sealed class TelemetryListener : ITelemetrySource
 
             Interlocked.Increment(ref _packetCount);
 
-            if (PinoTelemetry.TryParseMain(datagram, out Wf2Telemetry data))
+            if (_parse(datagram, out Wf2Telemetry data))
             {
+                if (_raiseOnChangeOnly && data.FfbForce == _last.FfbForce && data.Rpm == _last.Rpm
+                    && data.PlayerStatusFlags == _last.PlayerStatusFlags)
+                    continue;
+                _last = data;
                 Interlocked.Increment(ref _mainCount);
                 MainReceived?.Invoke(data);
             }

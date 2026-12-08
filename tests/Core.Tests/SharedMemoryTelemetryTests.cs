@@ -127,7 +127,7 @@ public class SharedMemoryTelemetryTests
     public void Every_preset_has_a_telemetry_format_and_unique_name()
     {
         var presets = GameProfilePresets.All;
-        Assert.Equal(8, presets.Count);
+        Assert.Equal(12, presets.Count);
         Assert.All(presets, p => Assert.True(p.IsTelemetryCapable && p.GameFfbEnabled));
         Assert.Equal(presets.Count, presets.Select(p => p.Name).Distinct().Count());
     }

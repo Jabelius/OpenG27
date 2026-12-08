@@ -50,6 +50,10 @@ public static class GameProfilePresets
     // Synthetic FFB carries only cornering load, so the spring supplies centering on straights.
     public static GameProfile ProjectCars2 { get; } = TorquePreset("Project CARS 2", "pCARS2", TelemetryFormat.ProjectCars2, autocenter: 25);
     public static GameProfile Automobilista2 { get; } = TorquePreset("Automobilista 2", "AMS2", TelemetryFormat.ProjectCars2, autocenter: 25);
+    public static GameProfile Forza { get; } = TorquePreset("Forza Horizon / Motorsport", "Forza", TelemetryFormat.Forza, autocenter: 25);
+    public static GameProfile F1 { get; } = TorquePreset("F1 23/24/25", "F1_2", TelemetryFormat.F1, autocenter: 25);
+    public static GameProfile DirtRally2 { get; } = TorquePreset("DiRT Rally 2.0", "dirtrally2", TelemetryFormat.DirtRally2, autocenter: 25);
+    public static GameProfile BeamNG { get; } = TorquePreset("BeamNG.drive", "BeamNG", TelemetryFormat.BeamNG, autocenter: 25);
 
     private static GameProfile TorquePreset(string name, string process, TelemetryFormat format, int autocenter = 0) => new(
         Name: name,
@@ -65,5 +69,5 @@ public static class GameProfilePresets
 
     /// <summary>All built-in presets, in menu order.</summary>
     public static IReadOnlyList<GameProfile> All { get; } =
-        new[] { Wreckfest2, IRacing, AssettoCorsa, AssettoCorsaCompetizione, RFactor2, LeMansUltimate, ProjectCars2, Automobilista2 };
+        new[] { Wreckfest2, IRacing, AssettoCorsa, AssettoCorsaCompetizione, RFactor2, LeMansUltimate, ProjectCars2, Automobilista2, Forza, F1, DirtRally2, BeamNG };
 }

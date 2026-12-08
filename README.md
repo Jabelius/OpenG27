@@ -25,6 +25,7 @@ damper, friction), rev LEDs and per-game profiles.
 > | **rFactor 2** (needs the free [rF2SharedMemoryMapPlugin](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin)) | 🧪 experimental (needs testers) | — |
 > | **Le Mans Ultimate** | 🧪 experimental (needs testers) | — |
 > | **Project CARS 2 / Automobilista 2** | 🧪 *synthetic* — estimated from cornering load (needs testers) | — |
+> | **Forza Horizon / Motorsport, F1 23–25, DiRT Rally 2.0, BeamNG.drive** | 🧪 *synthetic* — estimated from cornering load (needs testers) | — |
 > | Any other game | ❌ — only the app's spring/damper/friction | manual / pedal-driven |
 
 For **Wreckfest 2** it reads the game's official UDP telemetry to deliver the
@@ -145,6 +146,24 @@ autocenter spring for centering on straights.
 3. If the wheel pulls **into** corners instead of resisting, tick **Invert**.
    Tune strength with Game FFB gain and the profile's autocenter.
 
+## Forza, F1, DiRT Rally 2.0, BeamNG.drive (experimental, synthetic FFB)
+
+Same estimated force as Project CARS 2 above, from each game's UDP telemetry.
+Turn the game's telemetry on and send it to `127.0.0.1` on the port below,
+then Profiles → **Add preset ▾** → the game. Tick **Invert** if the wheel pulls
+into corners.
+
+| Game | In-game setting | Port |
+|---|---|---|
+| Forza Horizon 4/5/6, Forza Motorsport | Settings → HUD and Gameplay → **Data Out** on, IP `127.0.0.1` | `5300` |
+| F1 23 / 24 / 25 | Settings → Telemetry Settings → **UDP Telemetry** on, IP `127.0.0.1`, broadcast off, UDP format = game year | `20777` |
+| DiRT Rally 2.0 | `Documents\My Games\DiRT Rally 2.0\hardwaresettings\hardware_settings_config.xml`: `<udp enabled="true" extradata="3" ip="127.0.0.1" port="20777" delay="1" />` | `20777` |
+| BeamNG.drive | Options → Other → **MotionSim** on, IP `127.0.0.1` | `4444` |
+
+Forza: some builds are known not to deliver Data Out to `127.0.0.1` on the
+same PC (it differs between Steam and Microsoft Store versions). If OpenG27
+shows no telemetry, that's the game side — please report which version you have.
+
 ## Help add your game: record telemetry
 
 Not working right in a supported game, or want one added? While driving, click
@@ -198,8 +217,8 @@ stays on**. You just remove the old WingMan drivers (see the setup guide).
 Expected for games without telemetry support: the driverless G27 has no
 force-feedback device in Windows, so the game can't send forces to it (FFB test
 tools report an all-zero FFB GUID). Only the games in the table at the top get
-game FFB, via telemetry (Project CARS 2 / AMS2 get an estimated force — they
-don't publish the real one). In other games you get OpenG27's
+game FFB, via telemetry (games marked *synthetic* get an estimated force —
+they don't publish the real one). In other games you get OpenG27's
 own autocenter/damper/friction (Settings tab). If you need full game FFB in
 every game, the only option is Logitech's driver (LGS) — which requires turning
 Memory Integrity **off**.
@@ -254,6 +273,7 @@ contains `OpenG27.App.exe` plus its runtime — zip the folder for distribution.
 - Le Mans Ultimate — S397's SharedMemoryInterface (layout via
   [TinyPedal/pyLMUSharedMemory](https://github.com/TinyPedal/pyLMUSharedMemory)).
 - Project CARS 2 / Automobilista 2 — Slightly Mad Studios / Reiza `SharedMemory.h`.
+- Forza "Data Out", EA F1 UDP specification, DiRT Rally 2.0 extradata, BeamNG MotionSim protocol — the publishers' telemetry formats.
 
 ## License
 

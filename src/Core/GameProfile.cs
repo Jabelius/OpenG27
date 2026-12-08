@@ -29,6 +29,18 @@ public enum TelemetryFormat
 
     /// <summary>Project CARS 2 / Automobilista 2 shared memory ($pcars2$); synthetic FFB from lateral acceleration.</summary>
     ProjectCars2 = 6,
+
+    /// <summary>Forza Horizon 4/5 / Forza Motorsport "Data Out" UDP; synthetic FFB.</summary>
+    Forza = 7,
+
+    /// <summary>EA F1 23/24/25 UDP telemetry; synthetic FFB.</summary>
+    F1 = 8,
+
+    /// <summary>DiRT Rally 2.0 UDP (extradata=3); synthetic FFB.</summary>
+    DirtRally2 = 9,
+
+    /// <summary>BeamNG.drive MotionSim UDP; synthetic FFB.</summary>
+    BeamNG = 10,
 }
 
 /// <summary>
@@ -38,13 +50,14 @@ public enum TelemetryFormat
 public static class TelemetryFormats
 {
     /// <summary>
-    /// The loopback UDP port a given format is received on. Only
-    /// <see cref="TelemetryFormat.WreckfestPino"/> has a real port
-    /// (<see cref="TelemetryListener.DefaultPort"/>).
+    /// The loopback UDP port a UDP format is received on — the game's own default where it has one
+    /// (Forza has none; 5300 is the common choice). Shared-memory formats don't use it.
     /// </summary>
     public static int PortFor(TelemetryFormat format) => format switch
     {
-        TelemetryFormat.WreckfestPino => TelemetryListener.DefaultPort,
+        TelemetryFormat.Forza => 5300,
+        TelemetryFormat.F1 or TelemetryFormat.DirtRally2 => 20777,
+        TelemetryFormat.BeamNG => 4444,
         _ => TelemetryListener.DefaultPort,
     };
 
@@ -55,6 +68,10 @@ public static class TelemetryFormats
     public static TelemetryTryParse? ParserFor(TelemetryFormat format) => format switch
     {
         TelemetryFormat.WreckfestPino => PinoTelemetry.TryParseMain,
+        TelemetryFormat.Forza => UdpGameTelemetry.TryParseForza,
+        TelemetryFormat.F1 => UdpGameTelemetry.TryParseF1,
+        TelemetryFormat.DirtRally2 => UdpGameTelemetry.TryParseDirtRally2,
+        TelemetryFormat.BeamNG => UdpGameTelemetry.TryParseBeamNG,
         _ => null,
     };
 
@@ -67,13 +84,17 @@ public static class TelemetryFormats
         TelemetryFormat.RFactor2 => "rFactor 2 (plugin)",
         TelemetryFormat.LeMansUltimate => "Le Mans Ultimate",
         TelemetryFormat.ProjectCars2 => "Project CARS 2 / AMS2 (synthetic FFB)",
+        TelemetryFormat.Forza => "Forza Horizon / Motorsport (synthetic FFB)",
+        TelemetryFormat.F1 => "F1 23/24/25 (synthetic FFB)",
+        TelemetryFormat.DirtRally2 => "DiRT Rally 2.0 (synthetic FFB)",
+        TelemetryFormat.BeamNG => "BeamNG.drive (synthetic FFB)",
         _ => "None",
     };
 
     /// <summary>Where a format's data arrives, for status labels (e.g. "UDP 23123").</summary>
     public static string TransportLabel(TelemetryFormat format) => format switch
     {
-        TelemetryFormat.WreckfestPino => $"UDP {PortFor(format)}",
+        _ when ParserFor(format) is not null => $"UDP {PortFor(format)}",
         _ => "shared memory",
     };
 
@@ -85,7 +106,7 @@ public static class TelemetryFormats
         TelemetryFormat.RFactor2 => SharedMemoryTelemetry.RFactor2(),
         TelemetryFormat.LeMansUltimate => SharedMemoryTelemetry.LeMansUltimate(),
         TelemetryFormat.ProjectCars2 => SharedMemoryTelemetry.ProjectCars2(),
-        _ => new TelemetryListener(PortFor(format)),
+        _ => new TelemetryListener(PortFor(format), ParserFor(format), raiseOnChangeOnly: format != TelemetryFormat.WreckfestPino),
     };
 }
 
