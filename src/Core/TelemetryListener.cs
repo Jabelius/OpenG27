@@ -130,5 +130,8 @@ public sealed class TelemetryListener : ITelemetrySource
         _client = null;
     }
 
+    /// <summary>No raw dump for UDP: WF2 already has a golden fixture, and other packet types may carry player names.</summary>
+    public IReadOnlyDictionary<string, byte[]> CaptureRaw() => new Dictionary<string, byte[]>();
+
     public void Dispose() => Stop();
 }

@@ -2032,6 +2032,53 @@ public partial class MainWindow : Window
     // subscriptions in the constructor) before touching any UI element.
 
     /// <summary>
+    /// Records 10 s of the active game's telemetry plus raw snapshots into a zip
+    /// under %APPDATA%\OpenG27\captures and reveals it in Explorer, so users can
+    /// attach it to a GitHub issue for games the developer can't test.
+    /// </summary>
+    private async void RecordTelemetryButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_telemetry is not { } source || _activeGameProfile is not { } profile)
+        {
+            StatusText.Text = "Start a telemetry game first (its profile must be active), then record while driving.";
+            return;
+        }
+
+        object label = RecordTelemetryButton.Content;
+        var recorder = new TelemetryRecorder();
+        RecordTelemetryButton.IsEnabled = false;
+        source.MainReceived += recorder.Add;
+        try
+        {
+            for (int s = 10; s > 0; s--)
+            {
+                RecordTelemetryButton.Content = $"Recording... {s} s (keep driving)";
+                await Task.Delay(1000);
+            }
+        }
+        finally
+        {
+            source.MainReceived -= recorder.Add;
+            RecordTelemetryButton.Content = label;
+            RecordTelemetryButton.IsEnabled = true;
+        }
+
+        string info = $"OpenG27 v{AppInfo.Version}\nprofile: {profile}\nframes: {recorder.FrameCount}\n"
+                    + $"source packets: {source.PacketCount}, frames: {source.MainPacketCount}, running: {source.IsRunning}\n";
+        try
+        {
+            string zip = recorder.WriteZip(TelemetryRecorder.DefaultDirectory,
+                $"{profile.TelemetryFormat}-{DateTime.Now:yyyyMMdd-HHmmss}", source.CaptureRaw(), info);
+            StatusText.Text = $"Recorded {recorder.FrameCount} frames to {zip} — attach it to a GitHub issue.";
+            Process.Start("explorer.exe", $"/select,\"{zip}\"");
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Saving the recording failed: {ex.Message}";
+        }
+    }
+
+    /// <summary>
     /// Applies a detected game's profile to the wheel: rotation range, then
     /// autocenter/damper via the same mapping the Settings tab uses. If the
     /// wheel isn't connected, logs and does nothing further (no crash).

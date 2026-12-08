@@ -22,9 +22,6 @@ public sealed class IRacingTelemetry : ITelemetrySource
     private const int VarTypeBool = 1;
     private const int VarTypeFloat = 4;
 
-    // IN_RACE | PHYSICS_RUNNING | CONTROL_PLAYER — the Wf2Telemetry bits the
-    // Game-FFB gate checks, set while the player's car is on track.
-    private const ushort DrivingFlags = (1 << 0) | (1 << 2) | (1 << 3);
 
     private Thread? _thread;
     private volatile bool _running;
@@ -62,6 +59,21 @@ public sealed class IRacingTelemetry : ITelemetrySource
     }
 
     public void Dispose() => Stop();
+
+    /// <summary>The whole irsdk map with the session-info YAML (driver names, user IDs) zeroed.</summary>
+    public IReadOnlyDictionary<string, byte[]> CaptureRaw()
+    {
+        var raw = new Dictionary<string, byte[]>();
+        if (SharedMemoryTelemetry.Snapshot(MapName, int.MaxValue) is not { Length: >= HeaderSize } mem)
+            return raw;
+        int len = I32(mem, 16), offset = I32(mem, 20);
+        if (offset >= 0 && len >= 0 && (long)offset + len <= mem.Length)
+            mem.AsSpan(offset, len).Clear();
+        else
+            mem.AsSpan(HeaderSize).Clear(); // malformed header: keep only the header
+        raw["irsdk.bin"] = mem;
+        return raw;
+    }
 
     private void Loop()
     {
@@ -187,7 +199,7 @@ public sealed class IRacingTelemetry : ITelemetrySource
         if (I32(mem, 48 + latest * 16) != tick)
             return false; // iRacing rewrote this buffer while we read it
 
-        data = new Wf2Telemetry(rpm, 0, 0, 0, force, ffbEnabled: true, onTrack ? DrivingFlags : (ushort)0);
+        data = new Wf2Telemetry(rpm, 0, 0, 0, force, ffbEnabled: true, onTrack ? SharedMemoryTelemetry.DrivingFlags : (ushort)0);
         return true;
     }
 

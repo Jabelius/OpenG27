@@ -21,6 +21,9 @@ damper, friction), rev LEDs and per-game profiles.
 > |---|---|---|
 > | **Wreckfest 2** | ✅ hardware-validated | ✅ |
 > | **iRacing** | 🧪 experimental (needs testers) | — |
+> | **Assetto Corsa / ACC** | 🧪 experimental (needs testers) | — |
+> | **rFactor 2** (needs the free [rF2SharedMemoryMapPlugin](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin)) | 🧪 experimental (needs testers) | — |
+> | **Le Mans Ultimate** | 🧪 experimental (needs testers) | — |
 > | Any other game | ❌ — only the app's spring/damper/friction | manual / pedal-driven |
 
 For **Wreckfest 2** it reads the game's official UDP telemetry to deliver the
@@ -112,6 +115,30 @@ editing one config file:
 
 Not yet tested on real hardware — please report results in the issues.
 
+## Assetto Corsa, ACC, rFactor 2, Le Mans Ultimate (experimental)
+
+These games publish the force they send to the wheel in shared memory; OpenG27
+reads it and drives the wheel while you're on track (centered in menus, pause
+and replays).
+
+1. Profiles tab → **Add preset ▾** → pick the game.
+2. In-game: set your usual FFB strength — OpenG27 follows the game's own output.
+3. **rFactor 2 only:** install the
+   [rF2SharedMemoryMapPlugin](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin)
+   (copy the 64-bit DLL to `Bin64\Plugins`, enable it in
+   `UserData\player\CustomPluginVariables.JSON`). If you set its
+   `UnsubscribedBuffersMask`, don't include `16` (ForceFeedback).
+4. If the wheel pulls **away** from center, tick **Invert** on the profile.
+
+## Help add your game: record telemetry
+
+Not working right in a supported game, or want one added? While driving, click
+**Profiles → Record 10 s of telemetry (for bug reports)**. OpenG27 saves a zip
+under `%APPDATA%\OpenG27\captures` and opens its folder — attach it to a
+[GitHub issue](https://github.com/Jabelius/OpenG27/issues). The recording holds
+only force/RPM/state values and the raw bytes OpenG27 decodes — no driver
+names or file paths.
+
 ## Using it
 
 - **Settings** — everything applies to the wheel live: rotation range, master
@@ -155,8 +182,9 @@ stays on**. You just remove the old WingMan drivers (see the setup guide).
 **Connected, FFB test panel works, but no force feedback in my game.**
 Expected for games without telemetry support: the driverless G27 has no
 force-feedback device in Windows, so the game can't send forces to it (FFB test
-tools report an all-zero FFB GUID). Only **Wreckfest 2** and **iRacing**
-(experimental) get game FFB, via telemetry. In other games you get OpenG27's
+tools report an all-zero FFB GUID). Only the games in the table at the top get
+game FFB, via telemetry. Project CARS 2 / AMS2 don't publish their FFB force,
+so they can't be supported this way yet. In other games you get OpenG27's
 own autocenter/damper/friction (Settings tab). If you need full game FFB in
 every game, the only option is Logitech's driver (LGS) — which requires turning
 Memory Integrity **off**.
@@ -205,6 +233,11 @@ contains `OpenG27.App.exe` plus its runtime — zip the folder for distribution.
 - Wreckfest 2 telemetry format ("Pino") — documented by Bugbear Entertainment in
   the game's own `telemetry/TelemetryDataFormatPino.h`.
 - iRacing telemetry — iRacing's shared-memory SDK (`irsdk_defines.h`).
+- Assetto Corsa / ACC shared memory — Kunos `SharedFileOut.h` (layout via
+  [mdjarv/assettocorsasharedmemory](https://github.com/mdjarv/assettocorsasharedmemory)).
+- rFactor 2 — [rF2SharedMemoryMapPlugin](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin) by The Iron Wolf.
+- Le Mans Ultimate — S397's SharedMemoryInterface (layout via
+  [TinyPedal/pyLMUSharedMemory](https://github.com/TinyPedal/pyLMUSharedMemory)).
 
 ## License
 

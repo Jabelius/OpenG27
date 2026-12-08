@@ -24,4 +24,11 @@ public interface ITelemetrySource : IDisposable
 
     void Start();
     void Stop();
+
+    /// <summary>
+    /// Raw snapshots for a bug-report recording (file name → bytes). Limited to
+    /// what the decoder reads, so no driver names or file paths leak into a
+    /// dump users attach publicly.
+    /// </summary>
+    IReadOnlyDictionary<string, byte[]> CaptureRaw();
 }

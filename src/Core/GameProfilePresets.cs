@@ -41,6 +41,25 @@ public static class GameProfilePresets
         GameFfbInvert: false, // shortcut: sign not hardware-verified yet; flip in the profile if the wheel pulls the wrong way.
         LedsFromTelemetryRpm: false);
 
+    // shortcut: FFB sign of the presets below is not hardware-verified; users flip Invert if the wheel pulls away from center.
+    public static GameProfile AssettoCorsa { get; } = TorquePreset("Assetto Corsa", "acs", TelemetryFormat.AssettoCorsa);
+    public static GameProfile AssettoCorsaCompetizione { get; } = TorquePreset("Assetto Corsa Competizione", "AC2-Win64-Shipping", TelemetryFormat.AssettoCorsa);
+    public static GameProfile RFactor2 { get; } = TorquePreset("rFactor 2", "rFactor2", TelemetryFormat.RFactor2);
+    public static GameProfile LeMansUltimate { get; } = TorquePreset("Le Mans Ultimate", "Le Mans Ultimate", TelemetryFormat.LeMansUltimate);
+
+    private static GameProfile TorquePreset(string name, string process, TelemetryFormat format) => new(
+        Name: name,
+        ProcessMatch: process,
+        RotationDeg: 900,
+        AutocenterStrength: 0,
+        DamperStrength: 0,
+        TelemetryFormat: format,
+        GameFfbEnabled: true,
+        GameFfbGain: 100,
+        GameFfbInvert: false,
+        LedsFromTelemetryRpm: false);
+
     /// <summary>All built-in presets, in menu order.</summary>
-    public static IReadOnlyList<GameProfile> All { get; } = new[] { Wreckfest2, IRacing };
+    public static IReadOnlyList<GameProfile> All { get; } =
+        new[] { Wreckfest2, IRacing, AssettoCorsa, AssettoCorsaCompetizione, RFactor2, LeMansUltimate };
 }

@@ -369,6 +369,10 @@
 
                             <TextBlock x:Name="TelemetryStatusLabel" Text="Telemetry: idle — starts automatically when a telemetry-capable game (e.g. Wreckfest 2) is detected running." Margin="0,0,0,8" TextWrapping="Wrap" Foreground="Gray"/>
 
+                            <Button x:Name="RecordTelemetryButton" Content="Record 10 s of telemetry (for bug reports)" HorizontalAlignment="Left" Padding="8,2" Margin="0,0,0,8"
+                                    Click="RecordTelemetryButton_Click"
+                                    ToolTip="While driving, records 10 seconds of the game's telemetry to a zip you can attach to a GitHub issue. Contains no names or file paths."/>
+
                             <ListBox x:Name="ProfilesList" Height="220" Margin="0,0,0,8">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>

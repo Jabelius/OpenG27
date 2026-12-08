@@ -17,6 +17,15 @@ public enum TelemetryFormat
 
     /// <summary>iRacing shared-memory telemetry (irsdk).</summary>
     IRacing = 2,
+
+    /// <summary>Assetto Corsa / Assetto Corsa Competizione shared memory (acpmf_physics).</summary>
+    AssettoCorsa = 3,
+
+    /// <summary>rFactor 2 via the rF2SharedMemoryMapPlugin.</summary>
+    RFactor2 = 4,
+
+    /// <summary>Le Mans Ultimate built-in shared memory (LMU_Data).</summary>
+    LeMansUltimate = 5,
 }
 
 /// <summary>
@@ -51,20 +60,26 @@ public static class TelemetryFormats
     {
         TelemetryFormat.WreckfestPino => "Wreckfest 2 (Pino)",
         TelemetryFormat.IRacing => "iRacing",
+        TelemetryFormat.AssettoCorsa => "Assetto Corsa / ACC",
+        TelemetryFormat.RFactor2 => "rFactor 2 (plugin)",
+        TelemetryFormat.LeMansUltimate => "Le Mans Ultimate",
         _ => "None",
     };
 
     /// <summary>Where a format's data arrives, for status labels (e.g. "UDP 23123").</summary>
     public static string TransportLabel(TelemetryFormat format) => format switch
     {
-        TelemetryFormat.IRacing => "shared memory",
-        _ => $"UDP {PortFor(format)}",
+        TelemetryFormat.WreckfestPino => $"UDP {PortFor(format)}",
+        _ => "shared memory",
     };
 
     /// <summary>Creates the (not yet started) telemetry source for a telemetry-capable format.</summary>
     public static ITelemetrySource CreateSource(TelemetryFormat format) => format switch
     {
         TelemetryFormat.IRacing => new IRacingTelemetry(),
+        TelemetryFormat.AssettoCorsa => SharedMemoryTelemetry.AssettoCorsa(),
+        TelemetryFormat.RFactor2 => SharedMemoryTelemetry.RFactor2(),
+        TelemetryFormat.LeMansUltimate => SharedMemoryTelemetry.LeMansUltimate(),
         _ => new TelemetryListener(PortFor(format)),
     };
 }
