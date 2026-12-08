@@ -1,6 +1,6 @@
 # OpenG27
 
-User-mode control panel and force-feedback driver for the **Logitech G27** on
+User-mode control panel and force feedback for the **Logitech G27** on
 Windows 11 — with **Memory Integrity / Core Isolation left ON** and **no
 Logitech driver installed**.
 
@@ -8,18 +8,29 @@ The old G27's force feedback normally comes from the 2010 WingMan kernel
 drivers, which are HVCI-incompatible and block Windows Memory Integrity.
 OpenG27 replaces them with a fully user-mode implementation (HidSharp +
 the reverse-engineered lg4ff HID protocol), so you can keep Memory Integrity
-on and still get calibration, force feedback, rev LEDs and per-game profiles.
+on and still get calibration, app-generated force effects (autocenter spring,
+damper, friction), rev LEDs and per-game profiles.
 
-For **Wreckfest 2** it also reads the game's official UDP telemetry to deliver
-the game's *own* force feedback (collisions, gravel, steering weight) and a rev/
-shift-light bar driven by engine RPM — neither of which the driverless wheel can
-receive through DirectInput. Steering rotation always follows your own profile
-setting, never the game.
+> **Important — game force feedback:** without a Logitech driver, Windows (and
+> every game) sees the G27 as a plain joystick with **no force-feedback device**.
+> Games therefore *cannot* send their FFB to it directly — FFB test tools show
+> an all-zero FFB driver GUID. OpenG27 works around this per game by reading
+> the game's **telemetry** and driving the wheel itself. Supported:
+>
+> | Game | Game FFB | Rev LEDs |
+> |---|---|---|
+> | **Wreckfest 2** | ✅ hardware-validated | ✅ |
+> | **iRacing** | 🧪 experimental (needs testers) | — |
+> | Any other game | ❌ — only the app's spring/damper/friction | manual / pedal-driven |
+
+For **Wreckfest 2** it reads the game's official UDP telemetry to deliver the
+game's *own* force feedback (collisions, gravel, steering weight) and a rev/
+shift-light bar driven by engine RPM. For **iRacing** it reads the steering
+torque from iRacing's shared-memory telemetry. Steering rotation always follows
+your own profile setting, never the game.
 
 > Scope: built and hardware-validated for the **Logitech G27** on **Windows 11**.
-> The live force-feedback-from-telemetry and RPM LEDs features are
-> **Wreckfest 2**-specific (they use WF2's "Pino" telemetry format). The rest of
-> the control panel works for the wheel in any game.
+> The rest of the control panel works for the wheel in any game.
 
 ## Requirements
 
@@ -41,6 +52,7 @@ setting, never the game.
    the game's process/exe with the picker.
 5. **(Wreckfest 2 only)** enable the game's telemetry output — see
    [Enabling Wreckfest 2 telemetry](#enabling-wreckfest-2-telemetry) below.
+   iRacing needs no setup — see [iRacing (experimental)](#iracing-experimental).
 
 ## Enabling Wreckfest 2 telemetry
 
@@ -88,6 +100,18 @@ editing one config file:
    only streams in-race, not in menus), the **Monitor** tab's telemetry readout
    shows incoming packets and live RPM. Your rev-LEDs should track engine RPM.
 
+## iRacing (experimental)
+
+1. Profiles tab → **Add preset ▾ → iRacing**.
+2. Start iRacing and drive. No iRacing-side setting is needed: OpenG27 reads the
+   steering torque from iRacing's telemetry (shared memory) while your car is on
+   track, and centers the wheel in menus and replays.
+3. Strength follows iRacing's own **max force** setting plus the profile's
+   Game-FFB gain. If the wheel pulls **away** from center instead of toward it,
+   tick **Invert** on the profile.
+
+Not yet tested on real hardware — please report results in the issues.
+
 ## Using it
 
 - **Settings** — everything applies to the wheel live: rotation range, master
@@ -127,6 +151,15 @@ downloaded zip → **Properties → Unblock** before extracting.
 **Do I have to turn Memory Integrity off?**
 No — the whole point of OpenG27 is that it runs user-mode, so **Memory Integrity
 stays on**. You just remove the old WingMan drivers (see the setup guide).
+
+**Connected, FFB test panel works, but no force feedback in my game.**
+Expected for games without telemetry support: the driverless G27 has no
+force-feedback device in Windows, so the game can't send forces to it (FFB test
+tools report an all-zero FFB GUID). Only **Wreckfest 2** and **iRacing**
+(experimental) get game FFB, via telemetry. In other games you get OpenG27's
+own autocenter/damper/friction (Settings tab). If you need full game FFB in
+every game, the only option is Logitech's driver (LGS) — which requires turning
+Memory Integrity **off**.
 
 **No force feedback in Wreckfest 2.**
 The game's own FFB reaches the wheel via telemetry. Enable WF2's UDP telemetry
@@ -171,6 +204,7 @@ contains `OpenG27.App.exe` plus its runtime — zip the folder for distribution.
 - [HidSharp](https://www.zer7.com/software/hidsharp) for USB HID I/O.
 - Wreckfest 2 telemetry format ("Pino") — documented by Bugbear Entertainment in
   the game's own `telemetry/TelemetryDataFormatPino.h`.
+- iRacing telemetry — iRacing's shared-memory SDK (`irsdk_defines.h`).
 
 ## License
 

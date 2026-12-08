@@ -24,6 +24,23 @@ public static class GameProfilePresets
         GameFfbInvert: true, // WF2's ffbForce sign is opposite the G27 constant-force direction; verified on hardware.
         LedsFromTelemetryRpm: true);
 
+    /// <summary>
+    /// iRacing preset: steering torque from the irsdk shared memory streamed as
+    /// Game-FFB. Matches <c>iRacingSim64DX11.exe</c> (and other iRacingSim builds).
+    /// RPM LEDs off: irsdk telemetry carries no per-car idle/redline values.
+    /// </summary>
+    public static GameProfile IRacing { get; } = new(
+        Name: "iRacing",
+        ProcessMatch: "iRacingSim",
+        RotationDeg: 900,
+        AutocenterStrength: 0,
+        DamperStrength: 0,
+        TelemetryFormat: TelemetryFormat.IRacing,
+        GameFfbEnabled: true,
+        GameFfbGain: 100,
+        GameFfbInvert: false, // shortcut: sign not hardware-verified yet; flip in the profile if the wheel pulls the wrong way.
+        LedsFromTelemetryRpm: false);
+
     /// <summary>All built-in presets, in menu order.</summary>
-    public static IReadOnlyList<GameProfile> All { get; } = new[] { Wreckfest2 };
+    public static IReadOnlyList<GameProfile> All { get; } = new[] { Wreckfest2, IRacing };
 }

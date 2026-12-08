@@ -14,7 +14,7 @@ namespace OpenG27.Core;
 /// are raised on the background receive thread. Callers that touch UI must
 /// marshal to their UI thread themselves.
 /// </summary>
-public sealed class TelemetryListener : IDisposable
+public sealed class TelemetryListener : ITelemetrySource
 {
     /// <summary>Default WF2 telemetry UDP port (savegame telemetry config.json).</summary>
     public const int DefaultPort = 23123;

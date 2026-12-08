@@ -4,6 +4,7 @@
     <TargetFramework>net9.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>OpenG27.Core</RootNamespace>
     <AssemblyName>OpenG27.Core</AssemblyName>
   </PropertyGroup>

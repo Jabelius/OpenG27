@@ -120,7 +120,7 @@ public partial class GameProfileEditorWindow : Window
         bool capable = format != TelemetryFormat.None;
         TelemetrySection.Visibility = capable ? Visibility.Visible : Visibility.Collapsed;
         if (capable)
-            TelemetryPortLabel.Text = $"UDP {TelemetryFormats.PortFor(format)}";
+            TelemetryPortLabel.Text = TelemetryFormats.TransportLabel(format);
     }
 
     private void RotationSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

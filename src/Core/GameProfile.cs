@@ -14,6 +14,9 @@ public enum TelemetryFormat
 
     /// <summary>Wreckfest 2 "Pino" UDP telemetry (loopback UDP 23123).</summary>
     WreckfestPino = 1,
+
+    /// <summary>iRacing shared-memory telemetry (irsdk).</summary>
+    IRacing = 2,
 }
 
 /// <summary>
@@ -47,7 +50,22 @@ public static class TelemetryFormats
     public static string DisplayName(TelemetryFormat format) => format switch
     {
         TelemetryFormat.WreckfestPino => "Wreckfest 2 (Pino)",
+        TelemetryFormat.IRacing => "iRacing",
         _ => "None",
+    };
+
+    /// <summary>Where a format's data arrives, for status labels (e.g. "UDP 23123").</summary>
+    public static string TransportLabel(TelemetryFormat format) => format switch
+    {
+        TelemetryFormat.IRacing => "shared memory",
+        _ => $"UDP {PortFor(format)}",
+    };
+
+    /// <summary>Creates the (not yet started) telemetry source for a telemetry-capable format.</summary>
+    public static ITelemetrySource CreateSource(TelemetryFormat format) => format switch
+    {
+        TelemetryFormat.IRacing => new IRacingTelemetry(),
+        _ => new TelemetryListener(PortFor(format)),
     };
 }
 

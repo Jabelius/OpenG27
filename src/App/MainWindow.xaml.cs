@@ -86,7 +86,7 @@ public partial class MainWindow : Window
     // ~30 Hz UiTimer_Tick, mirroring how raw wheel reports are handed off. This
     // keeps every wheel write on the UI thread and avoids racing the game-FFB
     // WheelOutput between threads.
-    private TelemetryListener? _telemetry;
+    private ITelemetrySource? _telemetry;
     private bool _telemetryRunning;
 
     private readonly object _telemetryLock = new();
@@ -1249,18 +1249,17 @@ public partial class MainWindow : Window
     // ---- Wreckfest 2 telemetry: lifecycle + per-tick consumption ------------
 
     /// <summary>
-    /// Starts the UDP telemetry listener on <paramref name="port"/>. Called from
-    /// <see cref="OnGameActivated"/> when the detected profile's
-    /// <see cref="GameProfile.TelemetryFormat"/> is not None (port derived via
-    /// <see cref="TelemetryFormats.PortFor"/>). A bind failure (e.g. port
-    /// already in use) is surfaced to the status line via the listener's own
-    /// StatusChanged event rather than thrown, so the app keeps running.
+    /// Starts the telemetry source for <paramref name="format"/> (UDP listener or
+    /// iRacing shared memory). Called from <see cref="OnGameActivated"/> when the
+    /// detected profile's <see cref="GameProfile.TelemetryFormat"/> is not None.
+    /// Failures (e.g. UDP port in use) are surfaced to the status line via the
+    /// source's own StatusChanged event rather than thrown, so the app keeps running.
     /// </summary>
-    private void StartTelemetry(int port)
+    private void StartTelemetry(TelemetryFormat format)
     {
         StopTelemetry();
 
-        _telemetry = new TelemetryListener(port);
+        _telemetry = TelemetryFormats.CreateSource(format);
         _telemetry.MainReceived += OnTelemetryMainReceived; // background thread
         _telemetry.StatusChanged += msg => Dispatcher.Invoke(() => StatusText.Text = msg);
         _telemetry.Start();
@@ -1444,11 +1443,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        int port = TelemetryFormats.PortFor(profile.TelemetryFormat);
+        string transport = TelemetryFormats.TransportLabel(profile.TelemetryFormat);
 
         if (!_telemetryRunning)
         {
-            TelemetryStatusLabel.Text = $"{profile.Name}: telemetry NOT listening (UDP {port} — bind failed?).";
+            TelemetryStatusLabel.Text = $"{profile.Name}: telemetry NOT listening ({transport} — bind failed?).";
             return;
         }
 
@@ -1458,7 +1457,7 @@ public partial class MainWindow : Window
             : "no data yet";
 
         TelemetryStatusLabel.Text =
-            $"{profile.Name} — {TelemetryFormats.DisplayName(profile.TelemetryFormat)} UDP {port} — {signal}  |  packets {packetCount} (main {mainCount})  |  {live}";
+            $"{profile.Name} — {TelemetryFormats.DisplayName(profile.TelemetryFormat)} {transport} — {signal}  |  packets {packetCount} (main {mainCount})  |  {live}";
     }
 
     /// <summary>
@@ -2047,7 +2046,7 @@ public partial class MainWindow : Window
         // only if this profile is telemetry-capable; otherwise make sure nothing
         // is left listening from before.
         if (profile.TelemetryFormat != TelemetryFormat.None)
-            StartTelemetry(TelemetryFormats.PortFor(profile.TelemetryFormat));
+            StartTelemetry(profile.TelemetryFormat);
         else
             StopTelemetry();
 
@@ -2070,7 +2069,7 @@ public partial class MainWindow : Window
 
         StatusText.Text = $"{profile.Name} detected — applied {profile.RotationDeg}°, autocenter {profile.AutocenterStrength}%, damper {profile.DamperStrength}%"
             + (profile.TelemetryFormat != TelemetryFormat.None
-                ? $" | telemetry on ({TelemetryFormats.DisplayName(profile.TelemetryFormat)}, UDP {TelemetryFormats.PortFor(profile.TelemetryFormat)})"
+                ? $" | telemetry on ({TelemetryFormats.DisplayName(profile.TelemetryFormat)}, {TelemetryFormats.TransportLabel(profile.TelemetryFormat)})"
                 : string.Empty);
     }
 
