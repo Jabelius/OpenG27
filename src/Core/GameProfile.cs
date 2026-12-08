@@ -26,6 +26,9 @@ public enum TelemetryFormat
 
     /// <summary>Le Mans Ultimate built-in shared memory (LMU_Data).</summary>
     LeMansUltimate = 5,
+
+    /// <summary>Project CARS 2 / Automobilista 2 shared memory ($pcars2$); synthetic FFB from lateral acceleration.</summary>
+    ProjectCars2 = 6,
 }
 
 /// <summary>
@@ -63,6 +66,7 @@ public static class TelemetryFormats
         TelemetryFormat.AssettoCorsa => "Assetto Corsa / ACC",
         TelemetryFormat.RFactor2 => "rFactor 2 (plugin)",
         TelemetryFormat.LeMansUltimate => "Le Mans Ultimate",
+        TelemetryFormat.ProjectCars2 => "Project CARS 2 / AMS2 (synthetic FFB)",
         _ => "None",
     };
 
@@ -80,6 +84,7 @@ public static class TelemetryFormats
         TelemetryFormat.AssettoCorsa => SharedMemoryTelemetry.AssettoCorsa(),
         TelemetryFormat.RFactor2 => SharedMemoryTelemetry.RFactor2(),
         TelemetryFormat.LeMansUltimate => SharedMemoryTelemetry.LeMansUltimate(),
+        TelemetryFormat.ProjectCars2 => SharedMemoryTelemetry.ProjectCars2(),
         _ => new TelemetryListener(PortFor(format)),
     };
 }

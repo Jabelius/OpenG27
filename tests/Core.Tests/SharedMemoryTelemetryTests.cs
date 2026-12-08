@@ -69,7 +69,40 @@ public class SharedMemoryTelemetryTests
         Assert.False(m.PlayerInControl);
     }
 
+    [Fact]
+    public void ProjectCars2_synthesizes_force_from_lateral_accel_and_gates_on_playing()
+    {
+        var mem = new byte[7324];
+        BinaryPrimitives.WriteInt32LittleEndian(mem, 13);                    // mVersion (AMS2)
+        BinaryPrimitives.WriteInt32LittleEndian(mem.AsSpan(8), 2);           // GAME_INGAME_PLAYING
+        BinaryPrimitives.WriteSingleLittleEndian(mem.AsSpan(6852), 6500f);   // mRpm
+        BinaryPrimitives.WriteSingleLittleEndian(mem.AsSpan(6856), 8000f);   // mMaxRPM
+        BinaryPrimitives.WriteSingleLittleEndian(mem.AsSpan(6956), 9.81f);   // 1 g lateral
+
+        Assert.True(SharedMemoryTelemetry.DecodeProjectCars2(mem, default, out Wf2Telemetry t));
+        Assert.Equal(-0.5f, t.FfbForce, 3);
+        Assert.Equal(6500, t.Rpm);
+        Assert.Equal(8000, t.RpmMax);
+        Assert.True(t.PlayerInControl && t.PhysicsRunning);
+
+        BinaryPrimitives.WriteSingleLittleEndian(mem.AsSpan(6956), -40f);    // beyond 2 g clamps
+        Assert.True(SharedMemoryTelemetry.DecodeProjectCars2(mem, default, out Wf2Telemetry hard));
+        Assert.Equal(1f, hard.FfbForce);
+
+        BinaryPrimitives.WriteInt32LittleEndian(mem.AsSpan(8), 3);           // paused
+        Assert.True(SharedMemoryTelemetry.DecodeProjectCars2(mem, default, out Wf2Telemetry paused));
+        Assert.False(paused.PlayerInControl);
+
+        BinaryPrimitives.WriteInt32LittleEndian(mem.AsSpan(7320), 5);        // odd sequence = mid-write
+        Assert.False(SharedMemoryTelemetry.DecodeProjectCars2(mem, default, out _));
+        BinaryPrimitives.WriteInt32LittleEndian(mem.AsSpan(7320), 6);
+        BinaryPrimitives.WriteInt32LittleEndian(mem, 5);                     // pre-PCARS2 layout
+        Assert.False(SharedMemoryTelemetry.DecodeProjectCars2(mem, default, out _));
+        Assert.False(SharedMemoryTelemetry.DecodeProjectCars2(new byte[7000], default, out _));
+    }
+
     [Theory]
+    [InlineData(TelemetryFormat.ProjectCars2)]
     [InlineData(TelemetryFormat.AssettoCorsa)]
     [InlineData(TelemetryFormat.RFactor2)]
     [InlineData(TelemetryFormat.LeMansUltimate)]
@@ -94,7 +127,7 @@ public class SharedMemoryTelemetryTests
     public void Every_preset_has_a_telemetry_format_and_unique_name()
     {
         var presets = GameProfilePresets.All;
-        Assert.Equal(6, presets.Count);
+        Assert.Equal(8, presets.Count);
         Assert.All(presets, p => Assert.True(p.IsTelemetryCapable && p.GameFfbEnabled));
         Assert.Equal(presets.Count, presets.Select(p => p.Name).Distinct().Count());
     }

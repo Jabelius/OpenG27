@@ -11,7 +11,8 @@ public delegate bool SharedMemoryDecoder(ReadOnlySpan<byte> primary, ReadOnlySpa
 /// changes, for the Game-FFB path. A paused or closed game stops changing, so
 /// the App sees it go stale and centers the wheel. Factory methods cover the
 /// games that publish their own FFB output: Assetto Corsa / ACC, rFactor 2
-/// (via rF2SharedMemoryMapPlugin) and Le Mans Ultimate.
+/// (via rF2SharedMemoryMapPlugin) and Le Mans Ultimate, plus a synthetic force for
+/// Project CARS 2 / AMS2, which publish none.
 /// </summary>
 public sealed class SharedMemoryTelemetry : ITelemetrySource
 {
@@ -60,6 +61,7 @@ public sealed class SharedMemoryTelemetry : ITelemetrySource
     public const string Rf2FfbMap = "$rFactor2SMMP_ForceFeedback$";
     public const string Rf2ExtendedMap = "$rFactor2SMMP_Extended$";
     public const string LmuMap = "LMU_Data";
+    public const string Pcars2Map = "$pcars2$";
 
     // Kunos SPageFilePhysics (pack 4): rpms @20, finalFF @308. SPageFileGraphic: status @4 (2 = LIVE).
     private const int AcRpmOffset = 20, AcFinalFfOffset = 308, AcStatusOffset = 4, AcStatusLive = 2;
@@ -71,11 +73,22 @@ public sealed class SharedMemoryTelemetry : ITelemetrySource
     // LMU SharedMemoryObjectOut.generic (pack 4): FFBTorque float @68, appInfo.mOptionsLocation @96 (3 = on track).
     private const int LmuFfbOffset = 68, LmuOptionsLocationOffset = 96, LmuOnTrack = 3;
 
+    // PCARS2 / AMS2 SharedMemory.h (v9 and v13 identical here, offsetof via g++): mVersion @0, mGameState @8
+    // (2 = INGAME_PLAYING), mRpm @6852, mMaxRPM @6856, mLocalAcceleration[3] @6956 (X = lateral), mSequenceNumber @7320.
+    private const int Pc2GameStateOffset = 8, Pc2Playing = 2, Pc2RpmOffset = 6852, Pc2MaxRpmOffset = 6856,
+        Pc2LateralAccelOffset = 6956, Pc2SequenceOffset = 7320, Pc2MinVersion = 9;
+
+    /// <summary>Lateral acceleration (m/s²) that maps to full synthetic force: 2 g.</summary>
+    public const float Pc2FullScaleAccel = 2f * 9.81f;
+
     public static SharedMemoryTelemetry AssettoCorsa() =>
         new("Assetto Corsa", AcPhysicsMap, AcGraphicsMap, DecodeAssettoCorsa, 4096, AcStatusOffset + 4);
 
     public static SharedMemoryTelemetry RFactor2() =>
         new("rFactor 2", Rf2FfbMap, Rf2ExtendedMap, DecodeRFactor2, Rf2ForceOffset + 8, Rf2InRealtimeOffset + 1);
+
+    public static SharedMemoryTelemetry ProjectCars2() =>
+        new("Project CARS 2 / AMS2", Pcars2Map, null, DecodeProjectCars2, Pc2SequenceOffset + 4);
 
     public static SharedMemoryTelemetry LeMansUltimate() =>
         new("Le Mans Ultimate", LmuMap, null, DecodeLeMansUltimate, LmuOptionsLocationOffset + 1);
@@ -100,6 +113,23 @@ public sealed class SharedMemoryTelemetry : ITelemetrySource
         float force = (float)BinaryPrimitives.ReadDoubleLittleEndian(ffb[Rf2ForceOffset..]);
         bool realtime = extended[Rf2InRealtimeOffset] != 0;
         t = new Wf2Telemetry(0, 0, 0, 0, force, true, realtime ? DrivingFlags : (ushort)0);
+        return true;
+    }
+
+    /// <summary>
+    /// Project CARS 2 / Automobilista 2 publish no FFB value, so this is a SYNTHETIC force: the car's lateral
+    /// acceleration (cornering load ≈ front tyres' self-aligning pull), 2 g = full force. Centering on straights
+    /// comes from the profile's autocenter spring. Odd mSequenceNumber = game mid-write → frame skipped.
+    /// </summary>
+    public static bool DecodeProjectCars2(ReadOnlySpan<byte> mem, ReadOnlySpan<byte> _, out Wf2Telemetry t)
+    {
+        t = default;
+        if (mem.Length < Pc2SequenceOffset + 4 || I32(mem, 0) < Pc2MinVersion || (I32(mem, Pc2SequenceOffset) & 1) != 0)
+            return false;
+        bool playing = I32(mem, Pc2GameStateOffset) == Pc2Playing;
+        float force = Math.Clamp(-F32(mem, Pc2LateralAccelOffset) / Pc2FullScaleAccel, -1f, 1f);
+        int maxRpm = (int)F32(mem, Pc2MaxRpmOffset);
+        t = new Wf2Telemetry((int)F32(mem, Pc2RpmOffset), maxRpm, maxRpm, 0, force, true, playing ? DrivingFlags : (ushort)0);
         return true;
     }
 

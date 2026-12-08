@@ -47,11 +47,15 @@ public static class GameProfilePresets
     public static GameProfile RFactor2 { get; } = TorquePreset("rFactor 2", "rFactor2", TelemetryFormat.RFactor2);
     public static GameProfile LeMansUltimate { get; } = TorquePreset("Le Mans Ultimate", "Le Mans Ultimate", TelemetryFormat.LeMansUltimate);
 
-    private static GameProfile TorquePreset(string name, string process, TelemetryFormat format) => new(
+    // Synthetic FFB carries only cornering load, so the spring supplies centering on straights.
+    public static GameProfile ProjectCars2 { get; } = TorquePreset("Project CARS 2", "pCARS2", TelemetryFormat.ProjectCars2, autocenter: 25);
+    public static GameProfile Automobilista2 { get; } = TorquePreset("Automobilista 2", "AMS2", TelemetryFormat.ProjectCars2, autocenter: 25);
+
+    private static GameProfile TorquePreset(string name, string process, TelemetryFormat format, int autocenter = 0) => new(
         Name: name,
         ProcessMatch: process,
         RotationDeg: 900,
-        AutocenterStrength: 0,
+        AutocenterStrength: autocenter,
         DamperStrength: 0,
         TelemetryFormat: format,
         GameFfbEnabled: true,
@@ -61,5 +65,5 @@ public static class GameProfilePresets
 
     /// <summary>All built-in presets, in menu order.</summary>
     public static IReadOnlyList<GameProfile> All { get; } =
-        new[] { Wreckfest2, IRacing, AssettoCorsa, AssettoCorsaCompetizione, RFactor2, LeMansUltimate };
+        new[] { Wreckfest2, IRacing, AssettoCorsa, AssettoCorsaCompetizione, RFactor2, LeMansUltimate, ProjectCars2, Automobilista2 };
 }

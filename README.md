@@ -24,6 +24,7 @@ damper, friction), rev LEDs and per-game profiles.
 > | **Assetto Corsa / ACC** | 🧪 experimental (needs testers) | — |
 > | **rFactor 2** (needs the free [rF2SharedMemoryMapPlugin](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin)) | 🧪 experimental (needs testers) | — |
 > | **Le Mans Ultimate** | 🧪 experimental (needs testers) | — |
+> | **Project CARS 2 / Automobilista 2** | 🧪 *synthetic* — estimated from cornering load (needs testers) | — |
 > | Any other game | ❌ — only the app's spring/damper/friction | manual / pedal-driven |
 
 For **Wreckfest 2** it reads the game's official UDP telemetry to deliver the
@@ -130,6 +131,20 @@ and replays).
    `UnsubscribedBuffersMask`, don't include `16` (ForceFeedback).
 4. If the wheel pulls **away** from center, tick **Invert** on the profile.
 
+## Project CARS 2, Automobilista 2 (experimental, synthetic FFB)
+
+These games don't publish their FFB force, so OpenG27 **estimates** it from
+the car's cornering load (lateral acceleration, 2 g = full force) — you feel
+the wheel weight up in corners and go light when the car slides, but not
+kerbs, bumps or collisions like real game FFB. The preset adds a light
+autocenter spring for centering on straights.
+
+1. In-game: **Options → System → Shared Memory → Project CARS 2** (AMS2 uses
+   the same setting).
+2. Profiles tab → **Add preset ▾** → **Project CARS 2** or **Automobilista 2**.
+3. If the wheel pulls **into** corners instead of resisting, tick **Invert**.
+   Tune strength with Game FFB gain and the profile's autocenter.
+
 ## Help add your game: record telemetry
 
 Not working right in a supported game, or want one added? While driving, click
@@ -183,8 +198,8 @@ stays on**. You just remove the old WingMan drivers (see the setup guide).
 Expected for games without telemetry support: the driverless G27 has no
 force-feedback device in Windows, so the game can't send forces to it (FFB test
 tools report an all-zero FFB GUID). Only the games in the table at the top get
-game FFB, via telemetry. Project CARS 2 / AMS2 don't publish their FFB force,
-so they can't be supported this way yet. In other games you get OpenG27's
+game FFB, via telemetry (Project CARS 2 / AMS2 get an estimated force — they
+don't publish the real one). In other games you get OpenG27's
 own autocenter/damper/friction (Settings tab). If you need full game FFB in
 every game, the only option is Logitech's driver (LGS) — which requires turning
 Memory Integrity **off**.
@@ -238,6 +253,7 @@ contains `OpenG27.App.exe` plus its runtime — zip the folder for distribution.
 - rFactor 2 — [rF2SharedMemoryMapPlugin](https://github.com/TheIronWolfModding/rF2SharedMemoryMapPlugin) by The Iron Wolf.
 - Le Mans Ultimate — S397's SharedMemoryInterface (layout via
   [TinyPedal/pyLMUSharedMemory](https://github.com/TinyPedal/pyLMUSharedMemory)).
+- Project CARS 2 / Automobilista 2 — Slightly Mad Studios / Reiza `SharedMemory.h`.
 
 ## License
 
