@@ -9,5 +9,5 @@ namespace OpenG27.Core;
 public static class AppInfo
 {
     /// <summary>Current app version (SemVer, no leading "v").</summary>
-    public const string Version = "1.0.4";
+    public const string Version = "1.0.5";
 }
